@@ -1,8 +1,8 @@
 {
-  "name": "hover-explain",
+  "name": "wordwise",
   "version": "1.0.0",
   "type": "module",
-  "description": "**Hov3x** is a Chrome Extension (Manifest V3) that provides instant AI-generated explanations for technical terms. Now powered by WebLLM for free, local inference.",
+  "description": "WordWise is a Chrome Extension (Manifest V3) that provides instant explanations for any selected text, powered by WebLLM for free, local inference.",
   "main": "background-proxy.js",
   "scripts": {
     "build": "node build.js",

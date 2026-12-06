@@ -1,14 +1,14 @@
-# Privacy Policy for Hov3x
+# Privacy Policy for WordWise
 
 **Last Updated:** December 6, 2026
 
 ## Introduction
 
-Hov3x ("we," "our," or "the extension") is a Chrome browser extension that provides AI-generated explanations for technical terms. All AI processing happens **locally on your device**. This Privacy Policy explains how we handle (and do not handle) your information.
+WordWise ("we," "our," or "the extension") is a Chrome browser extension that provides AI-generated explanations for technical terms. All AI processing happens **locally on your device**. This Privacy Policy explains how we handle (and do not handle) your information.
 
 ## The Short Version
 
-**Hov3x sends nothing anywhere.** There is no server, no API, no analytics, and no telemetry. All AI inference runs in your browser via WebGPU.
+**WordWise sends nothing anywhere.** There is no server, no API, no analytics, and no telemetry. All AI inference runs in your browser via WebGPU.
 
 ## Information Processing
 
@@ -29,7 +29,7 @@ Hov3x ("we," "our," or "the extension") is a Chrome browser extension that provi
 - **No transmission:** These settings never leave your device.
 
 ### 4. AI Model Download
-The only network activity Hov3x ever performs is a **one-time download of the AI model files** (~1GB) from a public model CDN (Hugging Face), performed by the WebLLM runtime on first use. Your text selections are never included in this or any other request.
+The only network activity WordWise ever performs is a **one-time download of the AI model files** (~1GB) from a public model CDN (Hugging Face), performed by the WebLLM runtime on first use. Your text selections are never included in this or any other request.
 
 ## What We DO NOT Collect
 

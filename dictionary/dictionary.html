@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WordWise Dictionary</title>
+  <link rel="stylesheet" href="dictionary.css">
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div>
+        <h1>WordWise Dictionary</h1>
+        <p class="subtitle" id="entry-count">0 saved terms</p>
+      </div>
+      <div class="header-actions">
+        <button class="btn" id="export-doc">Export .doc</button>
+        <button class="btn btn-secondary" id="export-txt">Export .txt</button>
+      </div>
+    </header>
+
+    <!-- Search -->
+    <div class="search-wrap">
+      <input type="text" id="search" class="search-input" placeholder="Search saved terms..." autocomplete="off">
+    </div>
+
+    <!-- Entries -->
+    <main id="entries" class="entries">
+      <!-- Rendered by dictionary.js -->
+    </main>
+
+    <!-- Empty state -->
+    <div id="empty-state" class="empty-state hidden">
+      <p class="empty-icon">♡</p>
+      <p>No saved terms yet.</p>
+      <p class="empty-hint">Select any text on a webpage, then tap the heart on the tooltip to save it here.</p>
+    </div>
+  </div>
+
+  <script src="dictionary.js"></script>
+</body>
+</html>

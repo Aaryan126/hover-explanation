@@ -1,5 +1,5 @@
 // ============================================
-// Hov3x WebLLM Service
+// WordWise WebLLM Service
 // Handles local LLM inference using WebLLM
 // ============================================
 

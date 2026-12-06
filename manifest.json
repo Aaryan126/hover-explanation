@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Hov3x",
+  "name": "WordWise - Instant Explanations as You Read",
   "version": "1.0.0",
-  "description": "AI-powered tooltip explanations for technical terms. Select any text to get instant, simple explanations.",
+  "description": "Select any text for instant, clear explanations. Save words to your dictionary and export them. Runs locally, no accounts.",
   "permissions": [
     "storage"
   ],

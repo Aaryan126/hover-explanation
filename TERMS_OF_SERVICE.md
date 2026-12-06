@@ -1,14 +1,14 @@
-# Terms of Service for Hov3x
+# Terms of Service for WordWise
 
 **Last Updated:** December 6, 2026
 
 ## 1. Acceptance of Terms
 
-By installing and using Hov3x ("the Extension"), you agree to these Terms of Service. If you do not agree, please uninstall the Extension.
+By installing and using WordWise ("the Extension"), you agree to these Terms of Service. If you do not agree, please uninstall the Extension.
 
 ## 2. Description of Service
 
-Hov3x is a Chrome browser extension that provides AI-generated explanations for text you select on webpages. All AI processing is performed **locally on your device** using the WebLLM runtime and an open-source language model. The Extension does not operate any servers.
+WordWise is a Chrome browser extension that provides AI-generated explanations for text you select on webpages. All AI processing is performed **locally on your device** using the WebLLM runtime and an open-source language model. The Extension does not operate any servers.
 
 ## 3. Local Processing
 

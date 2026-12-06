@@ -1,9 +1,9 @@
 // ============================================
-// Hov3x Content Script
+// WordWise Content Script
 // Detects text selection and manages tooltip
 // ============================================
 
-console.log("[Hov3x Content] Content script loaded");
+console.log("[WordWise Content] Content script loaded");
 
 // ============================================
 // Keep-Alive Port Connection
@@ -14,7 +14,7 @@ function establishKeepAliveConnection() {
   try {
     // Check if extension context is still valid
     if (!chrome.runtime?.id) {
-      console.log('[Hov3x Content] Extension context invalidated, cannot establish keep-alive');
+      console.log('[WordWise Content] Extension context invalidated, cannot establish keep-alive');
       return;
     }
 
@@ -24,29 +24,29 @@ function establishKeepAliveConnection() {
     keepAlivePort.onMessage.addListener((message) => {
       if (message.type === 'ping') {
         // Respond to ping to keep connection alive
-        console.log('[Hov3x Content] Received keep-alive ping');
+        console.log('[WordWise Content] Received keep-alive ping');
       }
     });
 
     keepAlivePort.onDisconnect.addListener(() => {
-      console.log('[Hov3x Content] Keep-alive port disconnected, reconnecting...');
+      console.log('[WordWise Content] Keep-alive port disconnected, reconnecting...');
       // Check if context is still valid before reconnecting
       if (chrome.runtime?.id) {
         setTimeout(establishKeepAliveConnection, 1000);
       } else {
-        console.log('[Hov3x Content] Extension context invalidated, not reconnecting');
+        console.log('[WordWise Content] Extension context invalidated, not reconnecting');
       }
     });
 
-    console.log('[Hov3x Content] Keep-alive port established');
+    console.log('[WordWise Content] Keep-alive port established');
   } catch (error) {
     // Check if the error is due to extension context invalidation
     if (error.message && error.message.includes('Extension context invalidated')) {
-      console.log('[Hov3x Content] Extension context invalidated, please refresh the page');
+      console.log('[WordWise Content] Extension context invalidated, please refresh the page');
       return;
     }
 
-    console.error('[Hov3x Content] Error establishing keep-alive:', error);
+    console.error('[WordWise Content] Error establishing keep-alive:', error);
     // Only retry if context is still valid
     if (chrome.runtime?.id) {
       setTimeout(establishKeepAliveConnection, 5000);
@@ -70,6 +70,14 @@ let tooltip = null;
 let isTooltipActive = false;
 let currentTheme = 'dark'; // 'dark' or 'light'
 
+// Current completed explanation (for the save/"heart" button)
+let currentTerm = null;
+let currentContext = null;
+let currentEntry = null; // { term, explanation, context, saved }
+
+// Whether sentence context is enabled (toggled from the popup)
+let contextEnabled = true;
+
 // Pending requests to prevent spam
 let pendingRequests = new Set();
 
@@ -84,14 +92,32 @@ function initializeTooltip() {
 
   // Create tooltip container
   tooltip = document.createElement('div');
-  tooltip.id = 'hov3x-tooltip';
-  tooltip.className = 'hov3x-tooltip-hidden';
+  tooltip.id = 'wordwise-tooltip';
+  tooltip.className = 'wordwise-tooltip-hidden';
   document.body.appendChild(tooltip);
+
+  // Content area for the explanation text
+  const content = document.createElement('div');
+  content.id = 'wordwise-tooltip-content';
+  tooltip.appendChild(content);
+
+  // Actions row with the save ("bookmark") button, shown after completion
+  const actions = document.createElement('div');
+  actions.id = 'wordwise-tooltip-actions';
+
+  const saveBtn = document.createElement('button');
+  saveBtn.id = 'wordwise-save-btn';
+  saveBtn.className = 'wordwise-save-btn';
+  saveBtn.title = 'Save to Dictionary';
+  saveBtn.addEventListener('click', handleSaveClick);
+  actions.appendChild(saveBtn);
+
+  tooltip.appendChild(actions);
 
   // Apply current theme
   applyTheme();
 
-  console.log("[Hov3x Content] Tooltip initialized");
+  console.log("[WordWise Content] Tooltip initialized");
 }
 
 // ============================================
@@ -105,14 +131,14 @@ document.addEventListener('keydown', handleKeyboardShortcut);
 chrome.storage.onChanged.addListener((changes, namespace) => {
   if (namespace === 'local' && changes.tooltipTheme) {
     currentTheme = changes.tooltipTheme.newValue;
-    console.log(`[Hov3x Content] Theme changed from ${changes.tooltipTheme.oldValue} to: ${currentTheme}`);
+    console.log(`[WordWise Content] Theme changed from ${changes.tooltipTheme.oldValue} to: ${currentTheme}`);
 
     // Apply theme immediately if tooltip exists
     if (tooltip) {
       applyTheme();
-      console.log(`[Hov3x Content] Theme applied, tooltip classes: ${tooltip.className}`);
+      console.log(`[WordWise Content] Theme applied, tooltip classes: ${tooltip.className}`);
     } else {
-      console.log(`[Hov3x Content] Tooltip doesn't exist yet, will apply on creation`);
+      console.log(`[WordWise Content] Tooltip doesn't exist yet, will apply on creation`);
     }
   }
 });
@@ -123,11 +149,11 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
 chrome.storage.local.get(['tooltipTheme'], (result) => {
   if (result.tooltipTheme) {
     currentTheme = result.tooltipTheme;
-    console.log(`[Hov3x Content] Loaded theme: ${currentTheme}`);
+    console.log(`[WordWise Content] Loaded theme: ${currentTheme}`);
   } else {
     // If no theme is stored, save the default theme
     chrome.storage.local.set({ tooltipTheme: currentTheme });
-    console.log(`[Hov3x Content] Initialized theme to default: ${currentTheme}`);
+    console.log(`[WordWise Content] Initialized theme to default: ${currentTheme}`);
   }
 });
 
@@ -156,14 +182,15 @@ function toggleTheme() {
     applyTheme();
   }
 
-  console.log(`[Hov3x Content] Theme toggled to: ${currentTheme}`);
+  console.log(`[WordWise Content] Theme toggled to: ${currentTheme}`);
 
   // Show brief notification
   if (tooltip && isTooltipActive) {
-    const currentHTML = tooltip.innerHTML;
-    tooltip.innerHTML = parseMarkdown(`Theme: ${currentTheme === 'dark' ? 'Dark' : 'Light'}`);
+    const contentEl = document.getElementById('wordwise-tooltip-content');
+    const currentHTML = contentEl.innerHTML;
+    contentEl.innerHTML = parseMarkdown(`Theme: ${currentTheme === 'dark' ? 'Dark' : 'Light'}`);
     setTimeout(() => {
-      tooltip.innerHTML = currentHTML;
+      contentEl.innerHTML = currentHTML;
     }, 800);
   }
 }
@@ -173,20 +200,20 @@ function toggleTheme() {
 // ============================================
 function applyTheme() {
   if (!tooltip) {
-    console.log('[Hov3x Content] Cannot apply theme - tooltip does not exist');
+    console.log('[WordWise Content] Cannot apply theme - tooltip does not exist');
     return;
   }
 
-  console.log(`[Hov3x Content] Applying theme: ${currentTheme}`);
-  console.log(`[Hov3x Content] Tooltip classes before: ${tooltip.className}`);
+  console.log(`[WordWise Content] Applying theme: ${currentTheme}`);
+  console.log(`[WordWise Content] Tooltip classes before: ${tooltip.className}`);
 
   if (currentTheme === 'light') {
-    tooltip.classList.add('hov3x-light-theme');
+    tooltip.classList.add('wordwise-light-theme');
   } else {
-    tooltip.classList.remove('hov3x-light-theme');
+    tooltip.classList.remove('wordwise-light-theme');
   }
 
-  console.log(`[Hov3x Content] Tooltip classes after: ${tooltip.className}`);
+  console.log(`[WordWise Content] Tooltip classes after: ${tooltip.className}`);
 }
 
 // ============================================
@@ -207,7 +234,7 @@ function handleSelectionChange() {
 // ============================================
 function handleSelection(event) {
   // Don't process if clicking inside tooltip
-  if (event.target.closest('#hov3x-tooltip')) {
+  if (event.target.closest('#wordwise-tooltip')) {
     return;
   }
 
@@ -231,12 +258,12 @@ function processSelection(event) {
 
   // Validate selection length
   if (selectedText.length < MIN_WORD_LENGTH) {
-    console.log(`[Hov3x Content] Selection too short: "${selectedText}"`);
+    console.log(`[WordWise Content] Selection too short: "${selectedText}"`);
     return;
   }
 
   if (selectedText.length > MAX_SELECTION_LENGTH) {
-    console.log(`[Hov3x Content] Selection too long (${selectedText.length} chars)`);
+    console.log(`[WordWise Content] Selection too long (${selectedText.length} chars)`);
     showTooltip("Selection too long. Please select fewer words.", getSelectionPosition());
     return;
   }
@@ -344,7 +371,7 @@ function getSentenceContext(selection) {
       ? sentence.slice(0, MAX_CONTEXT_LENGTH)
       : sentence;
   } catch (error) {
-    console.warn("[Hov3x Content] Failed to extract sentence context:", error);
+    console.warn("[WordWise Content] Failed to extract sentence context:", error);
     return "";
   }
 }
@@ -353,27 +380,28 @@ function getSentenceContext(selection) {
 // Handle Text Selection (with Streaming)
 // ============================================
 async function handleTextSelection(text, selection) {
-  console.log(`[Hov3x Content] Selected text: "${text}"`);
+  console.log(`[WordWise Content] Selected text: "${text}"`);
 
   // Check if extension context is valid FIRST
   if (!chrome.runtime?.id) {
-    console.error('[Hov3x Content] Extension context invalidated. Please refresh the page.');
+    console.error('[WordWise Content] Extension context invalidated. Please refresh the page.');
     initializeTooltip();
     showTooltip("Extension reloaded. Please refresh this page (F5).", getSelectionPosition());
     return;
   }
 
-  // Check if service is enabled
+  // Check if service is enabled (and the sentence-context setting)
   try {
-    const serviceState = await chrome.storage.local.get(['serviceEnabled']);
+    const serviceState = await chrome.storage.local.get(['serviceEnabled', 'contextEnabled']);
     const serviceEnabled = serviceState.serviceEnabled !== undefined ? serviceState.serviceEnabled : true;
+    contextEnabled = serviceState.contextEnabled !== undefined ? serviceState.contextEnabled : true;
 
     if (!serviceEnabled) {
-      console.log(`[Hov3x Content] Service is disabled, ignoring selection`);
+      console.log(`[WordWise Content] Service is disabled, ignoring selection`);
       return;
     }
   } catch (error) {
-    console.error('[Hov3x Content] Failed to check service state:', error);
+    console.error('[WordWise Content] Failed to check service state:', error);
     if (error.message && error.message.includes('Extension context invalidated')) {
       initializeTooltip();
       showTooltip("Extension reloaded. Please refresh this page (F5).", getSelectionPosition());
@@ -386,7 +414,7 @@ async function handleTextSelection(text, selection) {
 
   // Cancel any active request by updating the active request ID
   if (activeRequestId) {
-    console.log(`[Hov3x Content] Cancelling previous request: ${activeRequestId}`);
+    console.log(`[WordWise Content] Cancelling previous request: ${activeRequestId}`);
   }
   activeRequestId = requestId;
 
@@ -405,6 +433,12 @@ async function handleTextSelection(text, selection) {
   // Mark as pending
   pendingRequests.add(text.toLowerCase());
   currentSelection = text.toLowerCase();
+  currentTerm = text;
+  currentContext = contextEnabled ? getSentenceContext(selection) : "";
+
+  // Reset save state for the new selection
+  currentEntry = null;
+  hideSaveActions();
 
   try {
     // Double-check extension context before sending
@@ -413,18 +447,17 @@ async function handleTextSelection(text, selection) {
     }
 
     // Request streaming explanation from background script with request ID
-    const context = getSentenceContext(selection);
     chrome.runtime.sendMessage({
       action: "getExplanationStreaming",
       term: text,
-      context: context,
+      context: currentContext,
       requestId: requestId
     });
 
-    console.log(`[Hov3x Content] Streaming request sent for: "${text}" (context: "${context}") (ID: ${requestId})`);
+    console.log(`[WordWise Content] Streaming request sent for: "${text}" (context: "${currentContext}") (ID: ${requestId})`);
 
   } catch (error) {
-    console.error(`[Hov3x Content] Failed to request streaming explanation:`, error);
+    console.error(`[WordWise Content] Failed to request streaming explanation:`, error);
 
     // Only clear if this is still the active request
     if (activeRequestId === requestId) {
@@ -446,7 +479,7 @@ async function handleTextSelection(text, selection) {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   // Ignore messages from outdated requests
   if (request.requestId && request.requestId !== activeRequestId) {
-    console.log(`[Hov3x Content] Ignoring outdated response (ID: ${request.requestId}, current: ${activeRequestId})`);
+    console.log(`[WordWise Content] Ignoring outdated response (ID: ${request.requestId}, current: ${activeRequestId})`);
     return;
   }
 
@@ -454,10 +487,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     // Only update if this is still the active request
     if (request.requestId === activeRequestId) {
       if (tooltip) {
-        tooltip.classList.add('hov3x-streaming');
+        tooltip.classList.add('wordwise-streaming');
       }
       updateTooltip(request.text);
-      console.log(`[Hov3x Content] Stream chunk received: ${request.text.length} chars (ID: ${request.requestId})`);
+      console.log(`[WordWise Content] Stream chunk received: ${request.text.length} chars (ID: ${request.requestId})`);
     }
   }
 
@@ -465,12 +498,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     // Only complete if this is still the active request
     if (request.requestId === activeRequestId) {
       if (tooltip) {
-        tooltip.classList.remove('hov3x-streaming');
+        tooltip.classList.remove('wordwise-streaming');
       }
       updateTooltip(request.explanation);
       pendingRequests.delete(currentSelection);
+
+      // Show the save button with the correct initial state
+      currentEntry = {
+        term: currentTerm,
+        explanation: request.explanation,
+        context: currentContext || "",
+        saved: request.saved || false
+      };
+      showSaveActions();
+      updateSaveButton();
+
       const cacheStatus = request.cached ? " (cached)" : "";
-      console.log(`[Hov3x Content] Stream complete${cacheStatus} (ID: ${request.requestId})`);
+      console.log(`[WordWise Content] Stream complete${cacheStatus} (ID: ${request.requestId})`);
     }
   }
 
@@ -478,14 +522,86 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     // Only show error if this is still the active request
     if (request.requestId === activeRequestId) {
       if (tooltip) {
-        tooltip.classList.remove('hov3x-streaming');
+        tooltip.classList.remove('wordwise-streaming');
       }
       updateTooltip(`Error: ${request.error}`);
       pendingRequests.delete(currentSelection);
-      console.error(`[Hov3x Content] Stream error (ID: ${request.requestId}):`, request.error);
+      console.error(`[WordWise Content] Stream error (ID: ${request.requestId}):`, request.error);
     }
   }
 });
+
+// Bookmark icons (Lucide-style, inherit color from the button)
+const BOOKMARK_OUTLINE_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>';
+
+const BOOKMARK_FILLED_SVG =
+  '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>';
+
+// ============================================
+// Save ("Bookmark") Button Handling
+// ============================================
+
+// Write parsed markdown into the tooltip's content area
+function setTooltipContent(text) {
+  const contentEl = document.getElementById('wordwise-tooltip-content');
+  if (contentEl) {
+    contentEl.innerHTML = parseMarkdown(text);
+  }
+}
+
+function showSaveActions() {
+  const actions = document.getElementById('wordwise-tooltip-actions');
+  if (actions) {
+    actions.classList.add('wordwise-actions-visible');
+  }
+}
+
+function hideSaveActions() {
+  const actions = document.getElementById('wordwise-tooltip-actions');
+  if (actions) {
+    actions.classList.remove('wordwise-actions-visible');
+  }
+}
+
+function updateSaveButton() {
+  const btn = document.getElementById('wordwise-save-btn');
+  if (!btn || !currentEntry) return;
+  btn.innerHTML = currentEntry.saved
+    ? BOOKMARK_FILLED_SVG + '<span>Saved</span>'
+    : BOOKMARK_OUTLINE_SVG + '<span>Save</span>';
+}
+
+async function handleSaveClick(event) {
+  event.stopPropagation();
+  if (!currentEntry) return;
+
+  try {
+    const response = await chrome.runtime.sendMessage({
+      action: "toggleSaveTerm",
+      entry: {
+        term: currentEntry.term,
+        explanation: currentEntry.explanation,
+        context: currentEntry.context,
+        url: location.href,
+        title: document.title,
+        timestamp: Date.now()
+      }
+    });
+
+    if (response && typeof response.saved === 'boolean') {
+      currentEntry.saved = response.saved;
+      updateSaveButton();
+      console.log(`[WordWise Content] Save toggled: ${response.saved ? 'saved' : 'removed'}`);
+    }
+  } catch (error) {
+    console.error('[WordWise Content] Failed to toggle save:', error);
+  }
+}
 
 // ============================================
 // Tooltip Display Functions
@@ -495,42 +611,43 @@ function showTooltip(text, position) {
   if (!tooltip) return;
 
   // Parse markdown and set as HTML
-  tooltip.innerHTML = parseMarkdown(text);
+  setTooltipContent(text);
 
   // Remove hidden class and add visible class, preserving theme class
-  tooltip.classList.remove('hov3x-tooltip-hidden');
-  tooltip.classList.add('hov3x-tooltip-visible');
+  tooltip.classList.remove('wordwise-tooltip-hidden');
+  tooltip.classList.add('wordwise-tooltip-visible');
 
   positionTooltip(position);
   isTooltipActive = true;
 
-  console.log(`[Hov3x Content] Tooltip shown at (${position.x}, ${position.y})`);
+  console.log(`[WordWise Content] Tooltip shown at (${position.x}, ${position.y})`);
 }
 
 function updateTooltip(text) {
   if (!tooltip) return;
 
   // Parse markdown and set as HTML
-  tooltip.innerHTML = parseMarkdown(text);
+  setTooltipContent(text);
 
   // Re-position in case content size changed
   const position = getSelectionPosition();
   positionTooltip(position);
 
-  console.log(`[Hov3x Content] Tooltip updated`);
+  console.log(`[WordWise Content] Tooltip updated`);
 }
 
 function hideTooltip() {
   if (!tooltip) return;
 
   // Remove visible class and add hidden class, preserving theme class
-  tooltip.classList.remove('hov3x-tooltip-visible');
-  tooltip.classList.add('hov3x-tooltip-hidden');
+  tooltip.classList.remove('wordwise-tooltip-visible');
+  tooltip.classList.add('wordwise-tooltip-hidden');
 
   isTooltipActive = false;
   currentSelection = null;
+  hideSaveActions();
 
-  console.log(`[Hov3x Content] Tooltip hidden`);
+  console.log(`[WordWise Content] Tooltip hidden`);
 }
 
 function positionTooltip(position) {
@@ -579,4 +696,4 @@ window.addEventListener('beforeunload', () => {
   }
 });
 
-console.log("[Hov3x Content] Selection event listeners registered");
+console.log("[WordWise Content] Selection event listeners registered");

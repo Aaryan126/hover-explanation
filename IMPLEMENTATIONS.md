@@ -1,8 +1,8 @@
-# Hov3x — Implementation Reference
+# WordWise — Implementation Reference
 
 **Last Updated:** December 6, 2026
 
-This document describes every optimization and feature currently implemented in Hov3x, with the key files and settings for each.
+This document describes every optimization and feature currently implemented in WordWise, with the key files and settings for each.
 
 ---
 
@@ -76,6 +76,8 @@ See [AVAILABLE_MODELS.md](AVAILABLE_MODELS.md) for swap-in alternatives.
 
 **Known limitation:** sentence splitting is naive — abbreviations like "e.g." can cut the sentence short.
 
+**Toggle:** the popup has a **Sentence Context** switch (stored as `contextEnabled`, default on). When off, `content.js` skips sentence extraction entirely — the prompt becomes a plain term definition, useful for general vocabulary lookups (e.g. learning English). Cached keys stay consistent: plain lookups use the plain `explanation:<term>` key.
+
 ---
 
 ## Aborting Stale Generations
@@ -130,6 +132,13 @@ MV3 service workers sleep aggressively, which would force a full model reload. T
 2. **Port keep-alive** — content scripts hold a long-lived `chrome.runtime.connect` port (`keepalive`); the background pings it every 25s to keep the worker alive while a page is open
 
 ---
+
+## Saved Terms ("Dictionary")
+
+- **Save** — once an explanation completes, the tooltip shows a **bookmark Save button** (monochrome, fills when saved; click again to un-save). Saved entries store: term, explanation, sentence context, page URL + title (kept for reference), timestamp.
+- **Storage** — `chrome.storage.local` under `savedTerms` (`saved-terms-service.js`). Entry ID = term + context hash, so the same term saved from different sentences coexists.
+- **Dictionary page** — full page at `dictionary/dictionary.html` (opened from the popup card): search, per-entry delete, newest-first list. Page names/URLs are not displayed.
+- **Export** — `.doc` (HTML-based, opens natively in Word/Pages/Google Docs) and `.txt`, via the header buttons. Exports contain term, explanation, source sentence, and date only.
 
 ## UI Features
 

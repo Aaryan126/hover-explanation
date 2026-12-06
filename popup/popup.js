@@ -1,26 +1,31 @@
 // ============================================
-// Hov3x Popup Script - Minimal UI
+// WordWise Popup Script - Minimal UI
 // Manages popup UI and interactions
 // ============================================
 
-console.log("[Hov3x Popup] Popup script loaded");
+console.log("[WordWise Popup] Popup script loaded");
 
 // DOM elements
 const cachedCountEl = document.getElementById('cached-count');
 const cacheSizeEl = document.getElementById('cache-size');
+const savedCountNumEl = document.getElementById('saved-count-num');
+const openDictionaryCard = document.getElementById('open-dictionary-card');
 const modelStatusEl = document.getElementById('model-status');
 const clearCacheBtn = document.getElementById('clear-cache');
 const themeToggle = document.getElementById('theme-toggle');
 const serviceToggle = document.getElementById('service-toggle');
+const contextToggle = document.getElementById('context-toggle');
 
 // ============================================
 // Initialize Popup
 // ============================================
 document.addEventListener('DOMContentLoaded', () => {
-  console.log("[Hov3x Popup] DOM loaded, initializing...");
+  console.log("[WordWise Popup] DOM loaded, initializing...");
   loadCacheStats();
+  loadSavedCount();
   loadCurrentTheme();
   loadServiceState();
+  loadContextState();
   loadModelStatus();
 
   // Poll model status every 2 seconds while loading
@@ -31,18 +36,28 @@ document.addEventListener('DOMContentLoaded', () => {
 // Event Listeners
 // ============================================
 clearCacheBtn.addEventListener('click', () => {
-  console.log("[Hov3x Popup] Clear cache clicked");
+  console.log("[WordWise Popup] Clear cache clicked");
   clearCache();
 });
 
+openDictionaryCard.addEventListener('click', () => {
+  console.log("[WordWise Popup] Opening dictionary page");
+  chrome.tabs.create({ url: chrome.runtime.getURL('dictionary/dictionary.html') });
+});
+
 themeToggle.addEventListener('click', () => {
-  console.log("[Hov3x Popup] Theme toggle clicked");
+  console.log("[WordWise Popup] Theme toggle clicked");
   toggleTheme();
 });
 
 serviceToggle.addEventListener('click', () => {
-  console.log("[Hov3x Popup] Service toggle clicked");
+  console.log("[WordWise Popup] Service toggle clicked");
   toggleService();
+});
+
+contextToggle.addEventListener('click', () => {
+  console.log("[WordWise Popup] Context toggle clicked");
+  toggleContext();
 });
 
 // ============================================
@@ -64,15 +79,29 @@ async function loadCacheStats() {
       const approxSize = calculateStorageSize(stats.totalCached);
       cacheSizeEl.textContent = approxSize;
 
-      console.log("[Hov3x Popup] Cache stats loaded:", stats);
+      console.log("[WordWise Popup] Cache stats loaded:", stats);
     } else {
-      console.error("[Hov3x Popup] Error loading stats:", response.error);
+      console.error("[WordWise Popup] Error loading stats:", response.error);
     }
 
   } catch (error) {
-    console.error("[Hov3x Popup] Error loading cache stats:", error);
+    console.error("[WordWise Popup] Error loading cache stats:", error);
   } finally {
     setLoading(false);
+  }
+}
+
+// ============================================
+// Load Saved Terms Count
+// ============================================
+async function loadSavedCount() {
+  try {
+    const response = await chrome.runtime.sendMessage({ action: "getSavedTerms" });
+    if (response && response.success) {
+      savedCountNumEl.textContent = response.entries.length;
+    }
+  } catch (error) {
+    console.error("[WordWise Popup] Error loading saved count:", error);
   }
 }
 
@@ -92,18 +121,18 @@ async function clearCache() {
     });
 
     if (response.success) {
-      console.log(`[Hov3x Popup] Cleared ${response.cleared} items`);
+      console.log(`[WordWise Popup] Cleared ${response.cleared} items`);
 
       // Refresh stats after clearing
       setTimeout(() => {
         loadCacheStats();
       }, 300);
     } else {
-      console.error("[Hov3x Popup] Error clearing cache:", response.error);
+      console.error("[WordWise Popup] Error clearing cache:", response.error);
     }
 
   } catch (error) {
-    console.error("[Hov3x Popup] Error clearing cache:", error);
+    console.error("[WordWise Popup] Error clearing cache:", error);
   } finally {
     setLoading(false);
   }
@@ -146,7 +175,7 @@ async function loadCurrentTheme() {
     const theme = result.tooltipTheme || 'light';
     applyTheme(theme);
   } catch (error) {
-    console.error("[Hov3x Popup] Error loading theme:", error);
+    console.error("[WordWise Popup] Error loading theme:", error);
   }
 }
 
@@ -159,9 +188,9 @@ async function toggleTheme() {
     await chrome.storage.local.set({ tooltipTheme: newTheme });
     applyTheme(newTheme);
 
-    console.log(`[Hov3x Popup] Theme toggled to: ${newTheme}`);
+    console.log(`[WordWise Popup] Theme toggled to: ${newTheme}`);
   } catch (error) {
-    console.error("[Hov3x Popup] Error toggling theme:", error);
+    console.error("[WordWise Popup] Error toggling theme:", error);
   }
 }
 
@@ -188,7 +217,7 @@ async function loadServiceState() {
     const serviceEnabled = result.serviceEnabled !== undefined ? result.serviceEnabled : true;
     applyServiceState(serviceEnabled);
   } catch (error) {
-    console.error("[Hov3x Popup] Error loading service state:", error);
+    console.error("[WordWise Popup] Error loading service state:", error);
   }
 }
 
@@ -201,9 +230,9 @@ async function toggleService() {
     await chrome.storage.local.set({ serviceEnabled: newState });
     applyServiceState(newState);
 
-    console.log(`[Hov3x Popup] Service ${newState ? 'enabled' : 'disabled'}`);
+    console.log(`[WordWise Popup] Service ${newState ? 'enabled' : 'disabled'}`);
   } catch (error) {
-    console.error("[Hov3x Popup] Error toggling service:", error);
+    console.error("[WordWise Popup] Error toggling service:", error);
   }
 }
 
@@ -214,6 +243,43 @@ function applyServiceState(enabled) {
     toggle.classList.add('active');
   } else {
     toggle.classList.remove('active');
+  }
+}
+
+// ============================================
+// Sentence Context State Management
+// ============================================
+
+async function loadContextState() {
+  try {
+    const result = await chrome.storage.local.get(['contextEnabled']);
+    const contextEnabled = result.contextEnabled !== undefined ? result.contextEnabled : true;
+    applyContextState(contextEnabled);
+  } catch (error) {
+    console.error("[WordWise Popup] Error loading context state:", error);
+  }
+}
+
+async function toggleContext() {
+  try {
+    const result = await chrome.storage.local.get(['contextEnabled']);
+    const currentState = result.contextEnabled !== undefined ? result.contextEnabled : true;
+    const newState = !currentState;
+
+    await chrome.storage.local.set({ contextEnabled: newState });
+    applyContextState(newState);
+
+    console.log(`[WordWise Popup] Sentence context ${newState ? 'enabled' : 'disabled'}`);
+  } catch (error) {
+    console.error("[WordWise Popup] Error toggling context:", error);
+  }
+}
+
+function applyContextState(enabled) {
+  if (enabled) {
+    contextToggle.classList.add('active');
+  } else {
+    contextToggle.classList.remove('active');
   }
 }
 
@@ -241,16 +307,16 @@ async function loadModelStatus() {
         modelStatusEl.style.color = "#666666";
       }
 
-      console.log("[Hov3x Popup] Model status:", status);
+      console.log("[WordWise Popup] Model status:", status);
     } else {
       modelStatusEl.textContent = "Unknown";
       modelStatusEl.style.color = "#cc0000";
     }
   } catch (error) {
-    console.error("[Hov3x Popup] Error loading model status:", error);
+    console.error("[WordWise Popup] Error loading model status:", error);
     modelStatusEl.textContent = "Error";
     modelStatusEl.style.color = "#cc0000";
   }
 }
 
-console.log("[Hov3x Popup] Event listeners registered");
+console.log("[WordWise Popup] Event listeners registered");

@@ -49,6 +49,9 @@ try {
   // Copy popup directory
   await cp('popup', 'dist/popup', { recursive: true });
 
+  // Copy dictionary page directory
+  await cp('dictionary', 'dist/dictionary', { recursive: true });
+
   // Copy icons directory
   await cp('icons', 'dist/icons', { recursive: true });
 

@@ -1,6 +1,6 @@
-# Hov3x — AI-Powered Technical Term Tooltips
+# WordWise — Instant Explanations as You Read
 
-**Hov3x** is a Chrome Extension (Manifest V3) that provides instant AI-generated explanations for technical terms when you select text on any webpage. All AI inference runs **locally in your browser** using [WebLLM](https://github.com/mlc-ai/web-llm) — no API keys, no servers, no costs, works offline.
+**WordWise** is a Chrome Extension (Manifest V3) that provides instant explanations for any text you select on a webpage — words, phrases, or terms. All inference runs **locally in your browser** using [WebLLM](https://github.com/mlc-ai/web-llm) — no API keys, no servers, no costs, works offline.
 
 ---
 
