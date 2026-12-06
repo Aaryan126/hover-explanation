@@ -3,10 +3,10 @@
 ## Current Model
 
 The extension is configured to use:
-- **Model ID**: `phi-2-q4f32_1-MLC`
-- **Size**: ~1.2GB
-- **Parameters**: 2.7B
-- **Good for**: Short explanations, technical terms
+- **Model ID**: `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`
+- **Size**: ~1.0GB
+- **Parameters**: 1.5B
+- **Good for**: Short explanations, technical terms — newer and better quality than Phi-2 at similar speed
 
 ## All Available Phi Models
 

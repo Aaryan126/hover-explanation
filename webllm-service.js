@@ -6,7 +6,7 @@
 import * as webllm from "@mlc-ai/web-llm";
 
 // Configuration
-const MODEL_ID = "phi-2-q4f16_1-MLC"; // Phi-2 q4f16 (~800MB, 30-40% faster)
+const MODEL_ID = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC"; // Newer + better quality than Phi-2, ~1GB, fast
 const MAX_TOKENS = 150; // Reduced for faster generation
 const TEMPERATURE = 0.7;
 const STREAM_THROTTLE_MS = 50; // Throttle stream updates for smoother display

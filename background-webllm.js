@@ -11,10 +11,6 @@ import {
   getInitStatus
 } from './webllm-service.js';
 
-import {
-  generateExplanationStreaming as generateExplanationStreamingGemini
-} from './gemini-service.js';
-
 // Cache configuration
 const CACHE_EXPIRY_DAYS = 7;
 const CACHE_PREFIX = "explanation:";
@@ -382,62 +378,44 @@ async function handleExplanationRequestStreaming(term, tabId, requestId) {
     }
 
     let fullExplanation;
-    const phi2Ready = isEngineReady();
 
-    // Use Gemini as fallback if Phi-2 is not ready yet
-    if (!phi2Ready) {
-      console.log(`[Hov3x Background] Phi-2 not ready, using Gemini API as fallback...`);
+    // Wait for the local engine if it's still loading (no remote fallback)
+    if (!isEngineReady()) {
+      console.log(`[Hov3x Background] Local model not ready, waiting for initialization...`);
 
-      // Notify user we're using Gemini (optional)
       if (!requestTracker.cancelled) {
         safeSendMessage(tabId, {
           action: "streamChunk",
-          text: "Loading...",
+          text: "Loading local model…",
           requestId: requestId
         });
       }
 
-      // Generate explanation with Gemini streaming
-      fullExplanation = await generateExplanationStreamingGemini(
-        term,
-        (partialText) => {
-          // Only send chunks if not cancelled
-          if (!requestTracker.cancelled) {
-            safeSendMessage(tabId, {
-              action: "streamChunk",
-              text: partialText,
-              requestId: requestId
-            });
-          }
-        },
-        () => requestTracker.cancelled // Pass cancellation check function
-      );
-
-      console.log(`[Hov3x Background] Gemini generation complete for: "${term}"`);
-    } else {
-      console.log(`[Hov3x Background] Phi-2 ready, using local model...`);
-
-      // Generate explanation with Phi-2 streaming
-      fullExplanation = await generateExplanationStreaming(
-        term,
-        (partialText) => {
-          // Only send chunks if not cancelled
-          if (!requestTracker.cancelled) {
-            safeSendMessage(tabId, {
-              action: "streamChunk",
-              text: partialText,
-              requestId: requestId
-            });
-          }
-        },
-        (progress) => {
-          console.log(`[Hov3x Background] Generation progress: ${progress.text}`);
-        },
-        () => requestTracker.cancelled // Pass cancellation check function
-      );
-
-      console.log(`[Hov3x Background] Phi-2 generation complete for: "${term}"`);
+      await startEngineInitialization();
     }
+
+    console.log(`[Hov3x Background] Generating with local model...`);
+
+    // Generate explanation with local model streaming
+    fullExplanation = await generateExplanationStreaming(
+      term,
+      (partialText) => {
+        // Only send chunks if not cancelled
+        if (!requestTracker.cancelled) {
+          safeSendMessage(tabId, {
+            action: "streamChunk",
+            text: partialText,
+            requestId: requestId
+          });
+        }
+      },
+      (progress) => {
+        console.log(`[Hov3x Background] Generation progress: ${progress.text}`);
+      },
+      () => requestTracker.cancelled // Pass cancellation check function
+    );
+
+    console.log(`[Hov3x Background] Local generation complete for: "${term}"`);
 
     // Check if cancelled or abandoned before caching
     const wasAbandoned = abandonedRequests.has(requestId);
