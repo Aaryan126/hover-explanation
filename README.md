@@ -88,3 +88,9 @@ The model is cached in the browser's IndexedDB. If a download stalls, remove and
 ## Privacy
 
 Everything runs locally. Selected text never leaves your device — see [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+
+---
+
+## Technical Details
+
+For a full breakdown of every optimization and feature (context-aware explanations, generation limits, caching, memory optimizations, keep-alive), see [IMPLEMENTATIONS.md](IMPLEMENTATIONS.md).

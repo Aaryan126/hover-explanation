@@ -11,6 +11,14 @@ const MAX_TOKENS = 150; // Reduced for faster generation
 const TEMPERATURE = 0.7;
 const STREAM_THROTTLE_MS = 50; // Throttle stream updates for smoother display
 
+// Shared system prompt: context may be used to disambiguate, but the answer
+// must always read as a direct definition of the term itself
+const SYSTEM_PROMPT =
+  "You explain terms clearly and concisely. Answer as a direct definition of the " +
+  "term itself. Never mention the sentence it appeared in, the word 'context', or " +
+  "phrases like 'in this context' or 'it refers to'. If the term stands for " +
+  "something specific, weave that naturally into the definition.";
+
 // State management
 let engine = null;
 let isInitializing = false;
@@ -62,9 +70,21 @@ async function initializeEngine(progressCallback) {
 }
 
 // ============================================
+// Build the User Prompt (context-aware)
+// The sentence is only for the model's understanding — the reply
+// must be a clean, direct explanation of the term
+// ============================================
+function buildUserPrompt(term, context) {
+  if (context) {
+    return `Sentence where the term appears: "${context}"\n\nExplain "${term}" in 1-2 clear sentences. Use the sentence only to understand what the term means here; write the explanation as a direct definition of the term.`;
+  }
+  return `Explain "${term}" in 1-2 clear sentences.`;
+}
+
+// ============================================
 // Generate Explanation (Non-streaming)
 // ============================================
-async function generateExplanation(term, progressCallback) {
+async function generateExplanation(term, context, progressCallback) {
   try {
     // Initialize engine if not ready
     if (!isReady) {
@@ -73,14 +93,11 @@ async function generateExplanation(term, progressCallback) {
 
     console.log(`[WebLLM] Generating explanation for: "${term}"`);
 
-    // Create prompt
-    const prompt = `Explain this technical term in 1-2 simple, clear sentences: "${term}"`;
-
     // Generate response
     const response = await engine.chat.completions.create({
       messages: [
-        { role: "system", content: "You are a helpful assistant that explains technical terms clearly and concisely." },
-        { role: "user", content: prompt }
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: buildUserPrompt(term, context) }
       ],
       temperature: TEMPERATURE,
       max_tokens: MAX_TOKENS,
@@ -104,7 +121,7 @@ async function generateExplanation(term, progressCallback) {
 // ============================================
 // Generate Explanation with Streaming (Optimized)
 // ============================================
-async function generateExplanationStreaming(term, streamCallback, progressCallback, isCancelledFn) {
+async function generateExplanationStreaming(term, context, streamCallback, progressCallback, isCancelledFn) {
   try {
     // Initialize engine if not ready
     if (!isReady) {
@@ -119,14 +136,11 @@ async function generateExplanationStreaming(term, streamCallback, progressCallba
 
     console.log(`[WebLLM] Generating streaming explanation for: "${term}"`);
 
-    // Create prompt - shorter for faster generation
-    const prompt = `Explain "${term}" in 1-2 clear sentences.`;
-
     // Generate streaming response
     const stream = await engine.chat.completions.create({
       messages: [
-        { role: "system", content: "You are a helpful assistant that explains technical terms clearly and concisely." },
-        { role: "user", content: prompt }
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: buildUserPrompt(term, context) }
       ],
       temperature: TEMPERATURE,
       max_tokens: MAX_TOKENS,
@@ -138,42 +152,38 @@ async function generateExplanationStreaming(term, streamCallback, progressCallba
     let pendingUpdate = false;
 
     // Process stream chunks with throttling and cancellation checks
-    // NOTE: We cannot abort the WebLLM stream mid-processing, so we consume all chunks
-    // but only send updates if not cancelled
     for await (const chunk of stream) {
+      // If cancelled, interrupt generation immediately to free GPU/compute
+      if (isCancelledFn && isCancelledFn()) {
+        console.log(`[WebLLM] Request cancelled, interrupting generation for: "${term}"`);
+        try {
+          engine.interruptGenerate();
+        } catch (interruptError) {
+          console.warn("[WebLLM] Failed to interrupt generation:", interruptError);
+        }
+        return fullText.trim();
+      }
+
       const delta = chunk.choices[0]?.delta?.content || "";
       if (delta) {
         fullText += delta;
 
-        // Only send updates if not cancelled
-        if (!isCancelledFn || !isCancelledFn()) {
-          // Throttle updates for smoother display
-          const now = Date.now();
-          if (now - lastUpdateTime >= STREAM_THROTTLE_MS) {
-            if (streamCallback) {
-              streamCallback(fullText);
-            }
-            lastUpdateTime = now;
-            pendingUpdate = false;
-          } else {
-            pendingUpdate = true;
+        // Throttle updates for smoother display
+        const now = Date.now();
+        if (now - lastUpdateTime >= STREAM_THROTTLE_MS) {
+          if (streamCallback && !isCancelledFn()) {
+            streamCallback(fullText);
           }
-        } else {
-          // Request was cancelled, but we still need to consume the stream
-          // Just don't send updates
+          lastUpdateTime = now;
           pendingUpdate = false;
+        } else {
+          pendingUpdate = true;
         }
       }
     }
 
-    // Check if cancelled before final update
-    if (isCancelledFn && isCancelledFn()) {
-      console.log(`[WebLLM] Request cancelled, discarding result for: "${term}"`);
-      return fullText.trim();
-    }
-
     // Send final update if there's a pending one
-    if (pendingUpdate && streamCallback) {
+    if (pendingUpdate && streamCallback && (!isCancelledFn || !isCancelledFn())) {
       streamCallback(fullText);
     }
 

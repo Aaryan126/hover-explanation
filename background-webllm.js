@@ -15,6 +15,25 @@ import {
 const CACHE_EXPIRY_DAYS = 7;
 const CACHE_PREFIX = "explanation:";
 
+// Build a cache key that includes the sentence context, so the same term
+// selected in different sentences gets its own (context-correct) explanation
+function getCacheKey(term, context) {
+  const normalizedTerm = term.toLowerCase();
+  if (!context) {
+    return CACHE_PREFIX + normalizedTerm;
+  }
+  return CACHE_PREFIX + normalizedTerm + "|" + hashString(context);
+}
+
+// Small deterministic hash (djb2) for context strings
+function hashString(str) {
+  let hash = 5381;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) + hash + str.charCodeAt(i)) | 0;
+  }
+  return (hash >>> 0).toString(36);
+}
+
 // Keep-alive configuration
 const KEEPALIVE_INTERVAL_MS = 20000; // Ping every 20 seconds
 let keepAliveInterval = null;
@@ -150,12 +169,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   console.log("[Hov3x Background] Received message:", request);
 
   if (request.action === "getExplanation") {
-    handleExplanationRequest(request.term, sendResponse);
+    handleExplanationRequest(request.term, request.context, sendResponse);
     return true; // Keep message channel open for async response
   }
 
   if (request.action === "getExplanationStreaming") {
-    queueStreamingRequest(request.term, sender.tab.id, request.requestId);
+    queueStreamingRequest(request.term, sender.tab.id, request.requestId, request.context);
     return false; // Streaming handled via separate messages
   }
 
@@ -223,7 +242,7 @@ function safeSendMessage(tabId, message) {
 // ============================================
 // Queue Management for Single-Threaded WebLLM
 // ============================================
-function queueStreamingRequest(term, tabId, requestId) {
+function queueStreamingRequest(term, tabId, requestId, context) {
   console.log(`[Hov3x Background] Queueing request for: "${term}" (ID: ${requestId})`);
 
   // Clear the entire queue when a new request comes in
@@ -232,6 +251,7 @@ function queueStreamingRequest(term, tabId, requestId) {
     term: term,
     tabId: tabId,
     requestId: requestId,
+    context: context || "",
     timestamp: Date.now()
   }];
 
@@ -286,7 +306,7 @@ async function processNextRequest() {
   console.log(`[Hov3x Background] Starting to process request for: "${request.term}" (ID: ${request.requestId})`);
 
   try {
-    await handleExplanationRequestStreaming(request.term, request.tabId, request.requestId);
+    await handleExplanationRequestStreaming(request.term, request.tabId, request.requestId, request.context);
   } catch (error) {
     console.error(`[Hov3x Background] Error processing request:`, error);
     // Send error to content script
@@ -321,7 +341,7 @@ async function processNextRequest() {
 // ============================================
 // Main Handler: Get Explanation (Streaming)
 // ============================================
-async function handleExplanationRequestStreaming(term, tabId, requestId) {
+async function handleExplanationRequestStreaming(term, tabId, requestId, context) {
   console.log(`[Hov3x Background] Handling streaming request for term: "${term}" (ID: ${requestId})`);
 
   // Cancel any active streaming request
@@ -354,8 +374,8 @@ async function handleExplanationRequestStreaming(term, tabId, requestId) {
       return;
     }
 
-    // Check cache first
-    const cached = await getCachedExplanation(term);
+    // Check cache first (keyed by term + context)
+    const cached = await getCachedExplanation(term, context);
     if (cached) {
       console.log(`[Hov3x Background] Cache hit for: "${term}"`);
       if (!requestTracker.cancelled) {
@@ -396,9 +416,10 @@ async function handleExplanationRequestStreaming(term, tabId, requestId) {
 
     console.log(`[Hov3x Background] Generating with local model...`);
 
-    // Generate explanation with local model streaming
+    // Generate explanation with local model streaming (context-aware)
     fullExplanation = await generateExplanationStreaming(
       term,
+      context,
       (partialText) => {
         // Only send chunks if not cancelled
         if (!requestTracker.cancelled) {
@@ -433,7 +454,7 @@ async function handleExplanationRequestStreaming(term, tabId, requestId) {
     }
 
     // Cache the result (only for successful, non-abandoned requests)
-    await cacheExplanation(term, fullExplanation);
+    await cacheExplanation(term, fullExplanation, context);
 
     // Send completion message only if not cancelled
     if (!requestTracker.cancelled && !requestTracker.abandoned) {
@@ -468,7 +489,7 @@ async function handleExplanationRequestStreaming(term, tabId, requestId) {
 // ============================================
 // Main Handler: Get Explanation (Non-streaming fallback)
 // ============================================
-async function handleExplanationRequest(term, sendResponse) {
+async function handleExplanationRequest(term, context, sendResponse) {
   console.log(`[Hov3x Background] Handling request for term: "${term}"`);
 
   try {
@@ -482,8 +503,8 @@ async function handleExplanationRequest(term, sendResponse) {
       return;
     }
 
-    // Check cache first
-    const cached = await getCachedExplanation(term);
+    // Check cache first (keyed by term + context)
+    const cached = await getCachedExplanation(term, context);
     if (cached) {
       console.log(`[Hov3x Background] Cache hit for: "${term}"`);
       sendResponse({ success: true, explanation: cached.text, cached: true });
@@ -498,13 +519,13 @@ async function handleExplanationRequest(term, sendResponse) {
       await startEngineInitialization();
     }
 
-    // Generate explanation using WebLLM
-    const explanation = await generateExplanation(term, (progress) => {
+    // Generate explanation using WebLLM (context-aware)
+    const explanation = await generateExplanation(term, context, (progress) => {
       console.log(`[Hov3x Background] Generation progress: ${progress.text}`);
     });
 
     // Cache the result
-    await cacheExplanation(term, explanation);
+    await cacheExplanation(term, explanation, context);
 
     console.log(`[Hov3x Background] Successfully generated and cached: "${term}"`);
     sendResponse({ success: true, explanation: explanation, cached: false });
@@ -522,9 +543,9 @@ async function handleExplanationRequest(term, sendResponse) {
 // Cache Management Functions
 // ============================================
 
-// Get cached explanation
-async function getCachedExplanation(term) {
-  const key = CACHE_PREFIX + term.toLowerCase();
+// Get cached explanation (keyed by term + context)
+async function getCachedExplanation(term, context) {
+  const key = getCacheKey(term, context);
   const result = await chrome.storage.local.get(key);
 
   if (!result[key]) {
@@ -545,9 +566,9 @@ async function getCachedExplanation(term) {
   return cached;
 }
 
-// Save explanation to cache
-async function cacheExplanation(term, explanation) {
-  const key = CACHE_PREFIX + term.toLowerCase();
+// Save explanation to cache (keyed by term + context)
+async function cacheExplanation(term, explanation, context) {
+  const key = getCacheKey(term, context);
   const cacheEntry = {
     text: explanation,
     timestamp: Date.now()

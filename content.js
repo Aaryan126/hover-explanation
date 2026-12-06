@@ -61,6 +61,7 @@ establishKeepAliveConnection();
 const SELECTION_DELAY_MS = 300;
 const MIN_WORD_LENGTH = 3;
 const MAX_SELECTION_LENGTH = 100; // Limit selection to reasonable length
+const MAX_CONTEXT_LENGTH = 300; // Max characters of sentence context sent to the LLM
 
 // State management
 let selectionTimeout = null;
@@ -298,6 +299,57 @@ function parseMarkdown(text) {
 }
 
 // ============================================
+// Get Sentence Context for the Selection
+// Extracts the sentence containing the selection so the LLM
+// can resolve pronouns/ambiguity (e.g. "this" -> "qwen3")
+// ============================================
+function getSentenceContext(selection) {
+  try {
+    if (!selection.rangeCount) return "";
+
+    const range = selection.getRangeAt(0);
+    const node = range.startContainer;
+    const text = node.textContent || "";
+    if (!text.trim()) return "";
+
+    const selectedText = selection.toString().trim();
+    const offset = node.nodeType === Node.TEXT_NODE ? range.startOffset : 0;
+
+    // Take a window of text around the selection start
+    const WINDOW = 200;
+    const from = Math.max(0, offset - WINDOW);
+    const to = Math.min(text.length, offset + WINDOW);
+    const chunk = text.slice(from, to);
+    const rel = offset - from;
+
+    // Walk back to the start of the sentence
+    let start = 0;
+    for (let i = rel - 1; i >= 0; i--) {
+      if (/[.!?]/.test(chunk[i])) {
+        start = i + 1;
+        break;
+      }
+    }
+
+    // Walk forward to the end of the sentence (past the selection)
+    let end = chunk.length;
+    const afterSelection = chunk.slice(rel + selectedText.length);
+    const terminator = /[.!?]/.exec(afterSelection);
+    if (terminator) {
+      end = rel + selectedText.length + terminator.index + 1;
+    }
+
+    const sentence = chunk.slice(start, end).replace(/\s+/g, " ").trim();
+    return sentence.length > MAX_CONTEXT_LENGTH
+      ? sentence.slice(0, MAX_CONTEXT_LENGTH)
+      : sentence;
+  } catch (error) {
+    console.warn("[Hov3x Content] Failed to extract sentence context:", error);
+    return "";
+  }
+}
+
+// ============================================
 // Handle Text Selection (with Streaming)
 // ============================================
 async function handleTextSelection(text, selection) {
@@ -361,13 +413,15 @@ async function handleTextSelection(text, selection) {
     }
 
     // Request streaming explanation from background script with request ID
+    const context = getSentenceContext(selection);
     chrome.runtime.sendMessage({
       action: "getExplanationStreaming",
       term: text,
+      context: context,
       requestId: requestId
     });
 
-    console.log(`[Hov3x Content] Streaming request sent for: "${text}" (ID: ${requestId})`);
+    console.log(`[Hov3x Content] Streaming request sent for: "${text}" (context: "${context}") (ID: ${requestId})`);
 
   } catch (error) {
     console.error(`[Hov3x Content] Failed to request streaming explanation:`, error);
