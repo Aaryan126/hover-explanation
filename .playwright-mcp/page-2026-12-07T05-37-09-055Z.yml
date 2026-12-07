@@ -1,0 +1,27 @@
+- generic [active] [ref=f2e2]:
+  - banner [ref=f2e3]:
+    - generic [ref=f2e4]:
+      - heading "Extensions" [level=1] [ref=f2e9]
+      - generic [ref=f2e12]:
+        - button [aria-hidden] [ref=f2e13] [cursor=pointer]
+        - generic [ref=f2e14]:
+          - generic [aria-hidden] [ref=f2e15]: Search extensions
+          - searchbox "Search extensions" [ref=f2e16]
+      - generic [ref=f2e19]:
+        - generic [ref=f2e20]: Developer mode
+        - switch "Developer mode" [ref=f2e21] [cursor=pointer]
+  - generic [ref=f2e24]:
+    - navigation [ref=f2e26]:
+      - menu [ref=f2e27]:
+        - generic:
+          - menuitem "My extensions" [ref=f2e28] [cursor=pointer]
+          - menuitem "Keyboard shortcuts" [ref=f2e29] [cursor=pointer]
+      - generic [ref=f2e32]:
+        - text: Discover more extensions and themes on the
+        - link "Chrome Web Store" [ref=f2e33] [cursor=pointer]:
+          - /url: https://chromewebstore.google.com/category/extensions?utm_source=ext_sidebar&hl=en-US
+    - main [ref=f2e34]:
+      - generic [ref=f2e39]:
+        - text: Find extensions and themes in the
+        - link "Chrome Web Store" [ref=f2e40] [cursor=pointer]:
+          - /url: https://chrome.google.com/webstore/category/extensions

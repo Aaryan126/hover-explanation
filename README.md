@@ -1,6 +1,6 @@
-# WordWise — Instant Explanations as You Read
+# Explain It — Instant Explanations as You Read
 
-**WordWise** is a Chrome Extension (Manifest V3) that provides instant explanations for any text you select on a webpage — words, phrases, or terms. All inference runs **locally in your browser** using [WebLLM](https://github.com/mlc-ai/web-llm) — no API keys, no servers, no costs, works offline.
+**Explain It** is a Chrome Extension (Manifest V3) that provides instant explanations for any text you select on a webpage — words, phrases, or terms. All inference runs **locally in your browser** using [WebLLM](https://github.com/mlc-ai/web-llm) — no API keys, no servers, no costs, works offline.
 
 ---
 
@@ -12,7 +12,7 @@
 - **Detail Levels**: Choose Quick / Deep / ELI5 as your default explanation style
 - **Follow-up Actions**: Simplify, Example, and More detail buttons right in the tooltip
 - **Copy & Read Aloud**: One-click copy to clipboard, and text-to-speech with a speed control
-- **Per-Site Toggle**: Disable WordWise on specific sites (Google Docs, Notion, Gmail, ...)
+- **Per-Site Toggle**: Disable Explain It on specific sites (Google Docs, Notion, Gmail, ...)
 - **Adjustable Text Size**: Small / Medium / Large explanation text, right from the popup
 - **Smart Caching**: Terms are cached locally for 7 days
 - **Offline-Ready**: Works without an internet connection (after the one-time model download)

@@ -9,12 +9,16 @@ console.log("[WordWise Popup] Popup script loaded");
 const cachedCountEl = document.getElementById('cached-count');
 const cacheSizeEl = document.getElementById('cache-size');
 const savedCountNumEl = document.getElementById('saved-count-num');
-const openDictionaryCard = document.getElementById('open-dictionary-card');
-const modelStatusEl = document.getElementById('model-status');
+const openDictionaryRow = document.getElementById('open-dictionary-row');
+const modelStatusInlineEl = document.getElementById('model-status-inline');
 const clearCacheBtn = document.getElementById('clear-cache');
 const themeToggle = document.getElementById('theme-toggle');
 const serviceToggle = document.getElementById('service-toggle');
 const contextToggle = document.getElementById('context-toggle');
+const memoryOptToggle = document.getElementById('memory-opt-toggle');
+const memoryOptHintEl = document.getElementById('memory-opt-hint');
+const memoryOptSubEl = document.getElementById('memory-opt-sub'); // kept for backward compat
+const modelSizeLabelEl = document.getElementById('model-size-label');
 const depthPicker = document.getElementById('depth-picker');
 const sizeSlider = document.getElementById('size-slider');
 const sizeValueEl = document.getElementById('size-value');
@@ -23,6 +27,8 @@ const speedValueEl = document.getElementById('speed-value');
 const siteRow = document.getElementById('site-row');
 const siteHostnameEl = document.getElementById('site-hostname');
 const siteToggle = document.getElementById('site-toggle');
+const modelSelect = document.getElementById('model-select');
+const modelHintEl = document.getElementById('model-hint');
 
 // Hostname of the active tab's site (null if unavailable)
 let currentSiteHostname = null;
@@ -37,11 +43,13 @@ document.addEventListener('DOMContentLoaded', () => {
   loadCurrentTheme();
   loadServiceState();
   loadContextState();
+  loadMemoryOptState();
   loadDepthState();
   loadFontSizeState();
   loadSpeechSpeedState();
   loadSiteState();
   loadModelStatus();
+  loadModelState();
 
   // Poll model status every 2 seconds while loading
   setInterval(loadModelStatus, 2000);
@@ -55,7 +63,7 @@ clearCacheBtn.addEventListener('click', () => {
   clearCache();
 });
 
-openDictionaryCard.addEventListener('click', () => {
+openDictionaryRow.addEventListener('click', () => {
   console.log("[WordWise Popup] Opening dictionary page");
   chrome.tabs.create({ url: chrome.runtime.getURL('dictionary/dictionary.html') });
 });
@@ -73,6 +81,11 @@ serviceToggle.addEventListener('click', () => {
 contextToggle.addEventListener('click', () => {
   console.log("[WordWise Popup] Context toggle clicked");
   toggleContext();
+});
+
+memoryOptToggle.addEventListener('click', () => {
+  console.log("[WordWise Popup] Memory Opt toggle clicked");
+  toggleMemoryOpt();
 });
 
 depthPicker.addEventListener('click', (event) => {
@@ -98,6 +111,11 @@ speedSlider.addEventListener('input', () => {
 siteToggle.addEventListener('click', () => {
   console.log("[WordWise Popup] Site toggle clicked");
   toggleSite();
+});
+
+modelSelect.addEventListener('change', () => {
+  console.log(`[WordWise Popup] Model selected: ${modelSelect.value}`);
+  changeModel(modelSelect.value);
 });
 
 // ============================================
@@ -324,6 +342,47 @@ function applyContextState(enabled) {
 }
 
 // ============================================
+// Memory Opt Management
+// ON (default): model unloads ~30s after last use —
+//   minimal memory, reload from disk cache on next use.
+// OFF: model stays resident for instant hovers (~1-2 GB).
+// ============================================
+
+async function loadMemoryOptState() {
+  try {
+    const result = await chrome.storage.local.get(['memoryOptim']);
+    // Default is ON when the key has never been set
+    const memoryOptOn = result.memoryOptim !== false;
+    applyMemoryOptState(memoryOptOn);
+  } catch (error) {
+    console.error("[WordWise Popup] Error loading Memory Opt state:", error);
+  }
+}
+
+async function toggleMemoryOpt() {
+  try {
+    const result = await chrome.storage.local.get(['memoryOptim']);
+    const currentState = result.memoryOptim !== false;
+    const newState = !currentState;
+
+    await chrome.storage.local.set({ memoryOptim: newState });
+    applyMemoryOptState(newState);
+
+    console.log(`[WordWise Popup] Memory Opt ${newState ? 'enabled' : 'disabled'}`);
+  } catch (error) {
+    console.error("[WordWise Popup] Error toggling Memory Opt:", error);
+  }
+}
+
+function applyMemoryOptState(on) {
+  memoryOptToggle.classList.toggle('active', on);
+  memoryOptHintEl.textContent = on
+    ? "Unload after 30 seconds of inactivity. Reloads from disk on next use."
+    : "Model stays loaded (~1-2 GB) for instant hovers.";
+  if (memoryOptSubEl) memoryOptSubEl.textContent = "";
+}
+
+// ============================================
 // Explanation Depth Management
 // Default depth for fresh explanations: quick | detailed | eli5
 // ============================================
@@ -481,8 +540,99 @@ function applySiteState(enabled) {
 }
 
 // ============================================
-// Model Status Management
+// Model Selection Management
+// Populates the dropdown from the background's model
+// registry and handles switching (which reloads the engine)
 // ============================================
+
+async function loadModelState(retryCount = 0) {
+  try {
+    const response = await chrome.runtime.sendMessage({ action: "getModelInfo" });
+    if (!response || !response.success) {
+      const detail = (response && response.error) || "no response from background";
+      modelHintEl.textContent = `Model list unavailable: ${detail}`;
+      return;
+    }
+
+    const { models, savedModelId, loadedModelId, detectedDefaultId } = response;
+
+    // The effective choice: what the user saved, or the
+    // capability-detected default shown as the current selection
+    const effectiveModelId = savedModelId || loadedModelId || detectedDefaultId;
+
+    modelSelect.innerHTML = "";
+    models.forEach((model) => {
+      const option = document.createElement('option');
+      option.value = model.id;
+      option.textContent = `${model.label} · ${model.name}`;
+      option.title = model.description;
+      modelSelect.appendChild(option);
+    });
+    modelSelect.value = effectiveModelId;
+
+    // Status line under the select: "<status> · ~1.0 GB".
+    // The size lives in its own span so showModelStatus can update
+    // the status without touching the size text.
+    const effectiveModel = models.find((model) => model.id === effectiveModelId);
+    modelSizeLabelEl.textContent = effectiveModel
+      ? ` · ~${(effectiveModel.sizeMb / 1000).toFixed(1)} GB`
+      : "";
+
+    // Hint: only carries the capability note when it applies
+    let hint = "";
+    if (!savedModelId && detectedDefaultId !== models.find((m) => m.tier === "medium").id) {
+      hint = "Auto-picked for your device";
+    }
+    modelHintEl.textContent = hint;
+  } catch (error) {
+    console.error("[WordWise Popup] Error loading model state:", error);
+
+    // The service worker may have been asleep when the popup opened —
+    // retry once before giving up and showing the error
+    if (retryCount < 1) {
+      setTimeout(() => loadModelState(retryCount + 1), 800);
+      modelHintEl.textContent = "Connecting to background…";
+      return;
+    }
+    modelHintEl.textContent = `Model list unavailable: ${error.message}`;
+  }
+}
+
+async function changeModel(modelId) {
+  try {
+    setLoading(true);
+    showModelStatus("Loading...", "#ff9900");
+
+    const response = await chrome.runtime.sendMessage({
+      action: "setModel",
+      modelId: modelId
+    });
+
+    if (response && response.success) {
+      console.log("[WordWise Popup] Model switched successfully");
+      showModelStatus("✓ Ready", "#00aa00");
+    } else {
+      console.error("[WordWise Popup] Model switch failed:", response && response.error);
+      showModelStatus("Error", "#cc0000");
+    }
+  } catch (error) {
+    console.error("[WordWise Popup] Error switching model:", error);
+    showModelStatus("Error", "#cc0000");
+  } finally {
+    setLoading(false);
+    loadModelState();
+  }
+}
+
+// ============================================
+// Model Status Management
+// Shown inline in the AI Model row hint (no dedicated card)
+// ============================================
+
+function showModelStatus(text, color) {
+  modelStatusInlineEl.textContent = text || "Not loaded";
+  modelStatusInlineEl.style.color = color;
+}
 
 async function loadModelStatus() {
   try {
@@ -494,25 +644,18 @@ async function loadModelStatus() {
       const status = response.status;
 
       if (status.isReady) {
-        modelStatusEl.textContent = "✓ Ready";
-        modelStatusEl.style.color = "#00aa00";
+        showModelStatus("✓ Ready", "#00aa00");
       } else if (status.isInitializing) {
-        modelStatusEl.textContent = "Loading...";
-        modelStatusEl.style.color = "#ff9900";
+        showModelStatus("Loading...", "#ff9900");
       } else {
-        modelStatusEl.textContent = "Not Loaded";
-        modelStatusEl.style.color = "#666666";
+        showModelStatus("Not loaded", "#666666");
       }
-
-      console.log("[WordWise Popup] Model status:", status);
     } else {
-      modelStatusEl.textContent = "Unknown";
-      modelStatusEl.style.color = "#cc0000";
+      showModelStatus("Unknown", "#cc0000");
     }
   } catch (error) {
     console.error("[WordWise Popup] Error loading model status:", error);
-    modelStatusEl.textContent = "Error";
-    modelStatusEl.style.color = "#cc0000";
+    showModelStatus("Error", "#cc0000");
   }
 }
 

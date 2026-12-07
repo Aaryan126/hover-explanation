@@ -8,11 +8,19 @@ import {
   generateExplanation,
   generateExplanationStreaming,
   isEngineReady,
-  getInitStatus
+  getInitStatus,
+  setModel,
+  getCurrentModelId,
+  getActiveModelTier
 } from './webllm-service.js';
 
 import {
-  hashString,
+  MODELS,
+  MODEL_STORAGE_KEY,
+  detectDefaultModelId
+} from './model-config.js';
+
+import {
   getSavedTerms,
   toggleSaveTerm,
   removeSavedTerm,
@@ -20,32 +28,29 @@ import {
 } from './saved-terms-service.js';
 
 import {
+  CACHE_PREFIX,
+  getCacheKey,
+  isCacheEntryExpired
+} from './cache-keys.js';
+
+import {
   DEFAULT_DEPTH,
   getDepthStyle,
   getFollowupStyle
 } from './explanation-styles.js';
 
+import {
+  startKeepAlive,
+  stopKeepAlive
+} from './memory-opt-service.js';
+
+// Storage key for the Memory Opt popup toggle.
+// true (default)  = lazy load + unload after ~30s idle
+// false           = keep-alive pings, model stays resident
+const MEMORY_OPT_KEY = "memoryOptim";
+
 // Cache configuration
-const CACHE_EXPIRY_DAYS = 7;
-const CACHE_PREFIX = "explanation:";
-
-// Build a cache key that includes the sentence context and the style
-// variant (depth mode or follow-up type), so the same term selected in
-// different sentences — or requested at different depths — gets its own
-// correctly-cached explanation.
-// Variant: "quick" | "detailed" | "eli5" | "fu-simplify" | "fu-example" | "fu-more"
-function getCacheKey(term, context, variant) {
-  const normalizedTerm = term.toLowerCase();
-  let key = CACHE_PREFIX + normalizedTerm;
-  if (context) {
-    key += "|" + hashString(context);
-  }
-  return key + ":" + (variant || DEFAULT_DEPTH);
-}
-
-// Keep-alive configuration
-const KEEPALIVE_INTERVAL_MS = 20000; // Ping every 20 seconds
-let keepAliveInterval = null;
+// (prefix, expiry and key-building live in cache-keys.js)
 
 // Track active streaming requests for cancellation
 let activeStreamingRequest = null;
@@ -65,7 +70,7 @@ console.log("[WordWise Background] Service worker initialized with WebLLM");
 let engineInitPromise = null;
 
 // ============================================
-// Initialize Engine on Startup
+// Initialize Engine (lazy — on first use)
 // ============================================
 function startEngineInitialization() {
   if (!engineInitPromise) {
@@ -94,80 +99,57 @@ function startEngineInitialization() {
   return engineInitPromise;
 }
 
-// Start initialization immediately
-startEngineInitialization();
+// No startup initialization when Memory Opt is on (the default): the
+// model loads on the first hover request, and Chrome kills this worker
+// ~30s after the last request, releasing the model's GPU/RAM. Reload
+// comes from the browser's disk cache (no network re-download).
 
 // ============================================
-// Keep-Alive Mechanism
+// Memory Opt Setting
+// Applies the popup toggle: ON (default) keeps the lazy/unload
+// behavior; OFF restores the always-warm model via keep-alive pings.
 // ============================================
-function startKeepAlive() {
-  // Clear any existing interval
-  if (keepAliveInterval) {
-    clearInterval(keepAliveInterval);
-  }
+async function applyMemoryOptSetting() {
+  try {
+    const stored = await chrome.storage.local.get([MEMORY_OPT_KEY]);
+    const memoryOptOn = stored[MEMORY_OPT_KEY] !== false; // default: ON
 
-  console.log("[WordWise Background] Starting keep-alive pings");
+    if (memoryOptOn) {
+      stopKeepAlive();
+      console.log("[WordWise Background] Memory Opt ON — idle unload enabled");
+      return;
+    }
 
-  // Send periodic pings to prevent service worker from sleeping
-  keepAliveInterval = setInterval(() => {
-    // Check if engine is ready
-    const status = getInitStatus();
-    console.log(`[WordWise Background] Keep-alive ping - Engine ready: ${status.isReady}`);
-
-    // Update storage to keep it fresh
-    chrome.storage.local.set({
-      lastKeepAlive: Date.now(),
-      webllmReady: status.isReady
+    console.log("[WordWise Background] Memory Opt OFF — keeping model resident");
+    startKeepAlive(() => {
+      // Recovery: if a warm model was lost (e.g. GPU context crash),
+      // reload it so the opt-out behavior stays honest
+      const status = getInitStatus();
+      if (!status.isReady && !status.isInitializing) {
+        console.log("[WordWise Background] Warm engine lost, reloading...");
+        engineInitPromise = null;
+        startEngineInitialization();
+      }
     });
 
-    // If engine isn't ready and not initializing, restart initialization
-    if (!status.isReady && !status.isInitializing) {
-      console.log("[WordWise Background] Engine lost, restarting initialization...");
-      engineInitPromise = null; // Reset promise
+    // Load now so the model is warm even before the first hover
+    if (!isEngineReady() && !getInitStatus().isInitializing) {
+      engineInitPromise = null;
       startEngineInitialization();
     }
-  }, KEEPALIVE_INTERVAL_MS);
+  } catch (error) {
+    console.error("[WordWise Background] Error applying Memory Opt setting:", error);
+  }
 }
 
-// Start keep-alive after a short delay
-setTimeout(startKeepAlive, 5000);
+// Apply on worker start (covers restarts while the setting is OFF)
+applyMemoryOptSetting();
 
-// Listen for when service worker is about to be terminated
-self.addEventListener('beforeunload', () => {
-  console.log("[WordWise Background] Service worker terminating");
-  if (keepAliveInterval) {
-    clearInterval(keepAliveInterval);
-  }
-});
-
-// ============================================
-// Port-based Keep-Alive (Alternative Method)
-// ============================================
-// Listen for long-lived connections from content scripts
-const connectedPorts = new Set();
-
-chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === 'keepalive') {
-    connectedPorts.add(port);
-    console.log(`[WordWise Background] Keep-alive port connected (${connectedPorts.size} total)`);
-
-    port.onDisconnect.addListener(() => {
-      connectedPorts.delete(port);
-      console.log(`[WordWise Background] Keep-alive port disconnected (${connectedPorts.size} remaining)`);
-    });
-
-    // Send periodic pings through the port
-    const portPingInterval = setInterval(() => {
-      try {
-        port.postMessage({ type: 'ping', timestamp: Date.now() });
-      } catch (error) {
-        clearInterval(portPingInterval);
-      }
-    }, 25000); // Every 25 seconds
-
-    port.onDisconnect.addListener(() => {
-      clearInterval(portPingInterval);
-    });
+// Re-apply whenever the user flips the toggle in the popup
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[MEMORY_OPT_KEY]) {
+    console.log(`[WordWise Background] Memory Opt changed to: ${changes[MEMORY_OPT_KEY].newValue}`);
+    applyMemoryOptSetting();
   }
 });
 
@@ -221,6 +203,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     initializeWebLLM(sendResponse);
     return true;
   }
+
+  if (request.action === "getModelInfo") {
+    getModelInfo(sendResponse);
+    return true;
+  }
+
+  if (request.action === "setModel") {
+    handleSetModel(request.modelId, sendResponse);
+    return true;
+  }
 });
 
 // ============================================
@@ -228,12 +220,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // ============================================
 function getWebLLMStatus(sendResponse) {
   const status = getInitStatus();
-  chrome.storage.local.get(['webllmReady', 'webllmProgress'], (result) => {
+  chrome.storage.local.get(['webllmProgress'], (result) => {
     sendResponse({
       success: true,
       status: {
-        ...status,
-        isReady: result.webllmReady || false,
+        // Live in-memory state is authoritative — with idle unloading,
+        // a stored "ready" flag can be stale after the worker restarts
+        isReady: status.isReady,
+        isInitializing: status.isInitializing,
         progress: result.webllmProgress || "Not initialized"
       }
     });
@@ -248,6 +242,44 @@ async function initializeWebLLM(sendResponse) {
     await startEngineInitialization();
     sendResponse({ success: true, message: "WebLLM initialized" });
   } catch (error) {
+    sendResponse({ success: false, error: error.message });
+  }
+}
+
+// ============================================
+// Model Selection (popup support)
+// ============================================
+
+// Report the selectable models, the currently loaded model, and
+// whether the saved choice differs from the device's detected default
+async function getModelInfo(sendResponse) {
+  try {
+    const stored = await chrome.storage.local.get([MODEL_STORAGE_KEY]);
+    const savedModelId = stored[MODEL_STORAGE_KEY] || null;
+    const loadedModelId = getCurrentModelId();
+    const detectedDefaultId = await detectDefaultModelId();
+
+    sendResponse({
+      success: true,
+      models: MODELS,
+      savedModelId,
+      loadedModelId,
+      detectedDefaultId
+    });
+  } catch (error) {
+    console.error("[WordWise Background] Error getting model info:", error);
+    sendResponse({ success: false, error: error.message });
+  }
+}
+
+// Persist a new model choice and reload the engine with it
+async function handleSetModel(modelId, sendResponse) {
+  try {
+    const result = await setModel(modelId);
+    console.log(`[WordWise Background] Model switch complete: ${modelId}`);
+    sendResponse({ success: true, ...result });
+  } catch (error) {
+    console.error("[WordWise Background] Model switch failed:", error);
     sendResponse({ success: false, error: error.message });
   }
 }
@@ -587,9 +619,10 @@ async function handleExplanationRequest(term, context, depth, sendResponse) {
 // Cache Management Functions
 // ============================================
 
-// Get cached explanation (keyed by term + context + style variant)
+// Get cached explanation (keyed by term + context + style variant + model tier)
 async function getCachedExplanation(term, context, variant) {
-  const key = getCacheKey(term, context, variant);
+  const tier = await getActiveModelTier();
+  const key = getCacheKey(term, context, variant, tier);
   const result = await chrome.storage.local.get(key);
 
   if (!result[key]) {
@@ -597,11 +630,9 @@ async function getCachedExplanation(term, context, variant) {
   }
 
   const cached = result[key];
-  const now = Date.now();
-  const expiryTime = CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
 
   // Check if cache is expired
-  if (now - cached.timestamp > expiryTime) {
+  if (isCacheEntryExpired(cached, Date.now())) {
     console.log(`[WordWise Background] Cache expired for: "${term}"`);
     await chrome.storage.local.remove(key);
     return null;
@@ -610,9 +641,10 @@ async function getCachedExplanation(term, context, variant) {
   return cached;
 }
 
-// Save explanation to cache (keyed by term + context + style variant)
+// Save explanation to cache (keyed by term + context + style variant + model tier)
 async function cacheExplanation(term, explanation, context, variant) {
-  const key = getCacheKey(term, context, variant);
+  const tier = await getActiveModelTier();
+  const key = getCacheKey(term, context, variant, tier);
   const cacheEntry = {
     text: explanation,
     timestamp: Date.now()

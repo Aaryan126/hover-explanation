@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WordWise - AI Tooltip Explanations</title>
+  <title>Explain It - Instant Explanations for Text</title>
   <style>
     * {
       margin: 0;
@@ -12,304 +12,429 @@
     }
 
     body {
-      width: 320px;
+      width: 380px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       background: #ffffff;
       color: #000000;
-      padding: 0;
       transition: background-color 0.3s, color 0.3s;
     }
 
     body.dark {
-      background: #1a1a1a;
+      background: #161616;
       color: #ffffff;
     }
 
     .container {
-      padding: 16px;
+      padding: 12px 16px 10px;
     }
 
-    /* Service Toggle Section */
-    .service-section {
-      margin-bottom: 12px;
-      padding-bottom: 12px;
-      border-bottom: 2px solid #e0e0e0;
-    }
-
-    body.dark .service-section {
-      border-bottom-color: #3a3a3a;
-    }
-
-    .service-row {
-      padding: 0 !important;
-      border-bottom: none !important;
-    }
-
-    .service-label {
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    /* Stats Section */
-    .stats-section {
-      margin-bottom: 14px;
-    }
-
-    .stats-title {
-      font-size: 10px;
-      font-weight: 600;
-      color: #666666;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
-      margin-bottom: 8px;
-      text-align: center;
-    }
-
-    .stat-icon {
-      width: 14px;
-      height: 14px;
-      display: inline-block;
-      vertical-align: -2px;
-      margin-right: 4px;
-    }
-
-    .stats-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
-    .stat-card {
-      background: #f5f5f5;
-      padding: 10px 8px;
-      border-radius: 6px;
-      border: 1px solid #e0e0e0;
-      transition: background-color 0.3s, border-color 0.3s;
-      /* Vertically center the value + label pair */
+    /* Header: logo + name + tagline + service toggle */
+    .header {
       display: flex;
-      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      min-height: 64px;
-      text-align: center;
+      gap: 11px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e5e5e5;
     }
 
-    body.dark .stat-card {
-      background: #2a2a2a;
-      border-color: #3a3a3a;
+    body.dark .header {
+      border-bottom-color: #2e2e2e;
     }
 
-    .stat-value {
-      font-size: 19px;
+    .header-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+
+    .header-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .header-title {
+      font-size: 16px;
       font-weight: 700;
-      color: #000000;
-      display: block;
-      margin-bottom: 2px;
       line-height: 1.2;
     }
 
-    body.dark .stat-value {
-      color: #ffffff;
+    .header-tagline {
+      font-size: 11.5px;
+      color: #777777;
+      line-height: 1.3;
+    }
+
+    body.dark .header-tagline {
+      color: #9a9a9a;
+    }
+
+    /* Stats row: three columns with dividers */
+    .stats-row {
+      display: flex;
+      padding: 9px 0;
+      border-bottom: 1px solid #e5e5e5;
+    }
+
+    body.dark .stats-row {
+      border-bottom-color: #2e2e2e;
+    }
+
+    .stat-cell {
+      flex: 1;
+      text-align: center;
+    }
+
+    .stat-cell + .stat-cell {
+      border-left: 1px solid #e5e5e5;
+    }
+
+    body.dark .stat-cell + .stat-cell {
+      border-left-color: #2e2e2e;
+    }
+
+    .stat-value {
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.2;
     }
 
     .stat-label {
-      font-size: 9px;
-      color: #666666;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
+      font-size: 11px;
+      color: #777777;
     }
 
     body.dark .stat-label {
+      color: #9a9a9a;
+    }
+
+    /* Dictionary row */
+    .dictionary-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 9px 2px;
+      border: none;
+      border-bottom: 1px solid #e5e5e5;
+      background: transparent;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      color: inherit;
+      cursor: pointer;
+      text-align: left;
+      transition: opacity 0.15s;
+    }
+
+    body.dark .dictionary-row {
+      border-bottom-color: #2e2e2e;
+    }
+
+    .dictionary-row:hover {
+      opacity: 0.7;
+    }
+
+    .dictionary-row svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .dictionary-row .chevron {
+      margin-left: auto;
       color: #999999;
     }
 
-    /* Controls Section */
-    .controls-section {
-      margin-bottom: 0;
+    /* Section labels (MODEL / PREFERENCES) */
+    .section-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: #8a8a8a;
+      padding: 10px 2px 3px;
     }
 
+    /* Control rows */
     .control-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 0;
-      border-bottom: 1px solid #e0e0e0;
+      gap: 12px;
+      padding: 9px 2px;
+      border-bottom: 1px solid #efefef;
     }
 
     body.dark .control-row {
-      border-bottom-color: #3a3a3a;
+      border-bottom-color: #262626;
     }
 
     .control-row:last-child {
       border-bottom: none;
     }
 
+    .control-row.stack {
+      display: block;
+      padding-bottom: 12px;
+    }
+
     .control-label {
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 500;
-      color: #000000;
+      color: inherit;
     }
 
-    body.dark .control-label {
-      color: #ffffff;
+    .setting-sub {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: #777777;
+      margin-top: 3px;
+      line-height: 1.4;
     }
 
-    /* Toggle Switch */
+    body.dark .setting-sub {
+      color: #9a9a9a;
+    }
+
+    .value-label {
+      font-size: 12px;
+      color: #777777;
+      font-variant-numeric: tabular-nums;
+    }
+
+    body.dark .value-label {
+      color: #9a9a9a;
+    }
+
+    /* Toggle switch */
     .toggle-switch {
       position: relative;
-      width: 40px;
-      height: 22px;
-      background: #d0d0d0;
-      border-radius: 11px;
+      width: 42px;
+      height: 24px;
+      background: #cfcfcf;
+      border-radius: 12px;
       cursor: pointer;
-      transition: background-color 0.3s;
+      transition: background-color 0.25s;
       flex-shrink: 0;
     }
 
-    /* Depth Picker (segmented control) */
-    .depth-picker {
-      display: flex;
-      gap: 4px;
-    }
-
-    .depth-btn {
-      appearance: none;
-      -webkit-appearance: none;
-      font-family: inherit;
-      font-size: 9px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-      padding: 4px 8px;
-      border-radius: 999px;
-      border: 1px solid #e0e0e0;
-      background: transparent;
-      color: #000000;
-      cursor: pointer;
-      transition: background-color 0.2s, color 0.2s, border-color 0.2s;
-    }
-
-    .depth-btn:hover {
-      opacity: 0.8;
-    }
-
-    .depth-btn.active {
-      background: #000000;
-      color: #ffffff;
-      border-color: #000000;
-    }
-
-    body.dark .depth-btn {
-      border-color: #3a3a3a;
-      color: #ffffff;
-    }
-
-    body.dark .depth-btn.active {
-      background: #ffffff;
-      color: #000000;
-      border-color: #ffffff;
-    }
-
-    .site-hostname {
-      display: block;
-      font-size: 9px;
-      font-weight: 400;
-      color: #666666;
-      max-width: 150px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    body.dark .site-hostname {
-      color: #999999;
-    }
-
-    /* Text Size Slider */
-    .size-slider {
-      width: 120px;
-      accent-color: #000000;
-      cursor: pointer;
-    }
-
-    body.dark .size-slider {
-      accent-color: #ffffff;
-    }
-
-    .size-value {
-      display: block;
-      font-size: 9px;
-      font-weight: 400;
-      color: #666666;
-    }
-
-    body.dark .size-value {
-      color: #999999;
+    body.dark .toggle-switch {
+      background: #3d3d3d;
     }
 
     .toggle-switch.active {
-      background: #000000;
-    }
-
-    body.dark .toggle-switch {
-      background: #4a4a4a;
+      background: #111111;
     }
 
     body.dark .toggle-switch.active {
-      background: #ffffff;
+      background: #e8e8e8;
     }
 
     .toggle-switch::after {
       content: '';
       position: absolute;
-      top: 2px;
-      left: 2px;
+      top: 3px;
+      left: 3px;
       width: 18px;
       height: 18px;
       background: #ffffff;
       border-radius: 50%;
-      transition: transform 0.3s;
+      transition: transform 0.25s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.25);
     }
 
     .toggle-switch.active::after {
       transform: translateX(18px);
     }
 
-    body.dark .toggle-switch::after {
-      background: #1a1a1a;
-    }
-
     body.dark .toggle-switch.active::after {
-      background: #000000;
+      background: #111111;
     }
 
-    /* Clear Cache Button */
-    .clear-button {
-      width: 100%;
-      padding: 9px 12px;
-      font-size: 12px;
+    /* Segmented depth picker */
+    .depth-picker {
+      display: flex;
+      background: #f0f0f0;
+      border-radius: 9px;
+      padding: 3px;
+      flex-shrink: 0;
+    }
+
+    body.dark .depth-picker {
+      background: #262626;
+    }
+
+    .depth-btn {
+      appearance: none;
+      -webkit-appearance: none;
+      font-family: inherit;
+      font-size: 11.5px;
       font-weight: 600;
-      color: #ffffff;
-      background: #000000;
+      padding: 5px 12px;
       border: none;
-      border-radius: 6px;
+      border-radius: 7px;
+      background: transparent;
+      color: inherit;
       cursor: pointer;
-      transition: background-color 0.2s, opacity 0.2s;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
+      transition: background-color 0.2s, color 0.2s;
+    }
+
+    .depth-btn.active {
+      background: #111111;
+      color: #ffffff;
+    }
+
+    body.dark .depth-btn.active {
+      background: #f0f0f0;
+      color: #111111;
+    }
+
+    /* Sliders (full-width, under the label) */
+    .slider-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      padding: 6px 2px 9px;
+      border-bottom: 1px solid #efefef;
+    }
+
+    body.dark .slider-grid {
+      border-bottom-color: #262626;
+    }
+
+    .slider-cell .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .slider-cell .slider {
+      width: 100%;
+      accent-color: #111111;
+      cursor: pointer;
+      margin-top: 5px;
+      display: block;
+    }
+
+    body.dark .slider-cell .slider {
+      accent-color: #f0f0f0;
+    }
+
+    .control-row.stack .slider {
+      width: 100%;
+      accent-color: #111111;
+      cursor: pointer;
+      margin-top: 5px;
+      display: block;
+    }
+
+    body.dark .control-row.stack .slider {
+      accent-color: #f0f0f0;
+    }
+
+    /* Model select */
+    .model-select {
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      color: inherit;
+      background: #f2f2f2;
+      border: 1px solid #e0e0e0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      width: 100%;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+    }
+
+    body.dark .model-select {
+      background-color: #262626;
+      border-color: #333333;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    }
+
+    .model-status-line {
+      display: block;
+      font-size: 11.5px;
+      color: #777777;
+      margin-top: 7px;
+    }
+
+    body.dark .model-status-line {
+      color: #9a9a9a;
+    }
+
+    .model-status-inline {
+      font-weight: 600;
+    }
+
+    .model-hint {
+      display: block;
+      font-size: 11px;
+      color: #777777;
+      margin-top: 2px;
+    }
+
+    body.dark .model-hint {
+      color: #9a9a9a;
+    }
+
+    .site-hostname {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: #777777;
+      max-width: 190px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    body.dark .site-hostname {
+      color: #9a9a9a;
+    }
+
+    /* Cache row */
+    .cache-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 2px 0;
+    }
+
+    .clear-button {
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: inherit;
+      background: transparent;
+      border: 1px solid #cccccc;
+      border-radius: 9px;
+      padding: 7px 14px;
+      cursor: pointer;
+      transition: background-color 0.2s, color 0.2s;
     }
 
     .clear-button:hover {
-      opacity: 0.85;
-    }
-
-    .clear-button:active {
-      opacity: 0.7;
+      background: #111111;
+      color: #ffffff;
+      border-color: #111111;
     }
 
     body.dark .clear-button {
-      background: #ffffff;
-      color: #000000;
+      border-color: #3d3d3d;
+    }
+
+    body.dark .clear-button:hover {
+      background: #f0f0f0;
+      color: #111111;
+      border-color: #f0f0f0;
     }
 
     /* Loading State */
@@ -321,79 +446,94 @@
 </head>
 <body>
   <div class="container">
-    <!-- Service Toggle - Top Section -->
-    <div class="service-section">
-      <div class="control-row service-row">
-        <span class="control-label service-label">Service</span>
-        <div class="toggle-switch" id="service-toggle"></div>
+    <!-- Header: logo, name, tagline, service toggle -->
+    <div class="header">
+      <img class="header-logo" src="../icons/icon48.png" alt="Explain It">
+      <div class="header-text">
+        <div class="header-title">Explain It</div>
+        <div class="header-tagline">Instant clarity, on your device</div>
+      </div>
+      <div class="toggle-switch" id="service-toggle" title="Enable or disable the extension"></div>
+    </div>
+
+    <!-- Stats row -->
+    <div class="stats-row">
+      <div class="stat-cell">
+        <div class="stat-value" id="cached-count">0</div>
+        <div class="stat-label">Cached terms</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value" id="cache-size">0 KB</div>
+        <div class="stat-label">Storage used</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value" id="saved-count-num">0</div>
+        <div class="stat-label">Saved words</div>
       </div>
     </div>
 
-    <!-- Model Status -->
-    <div class="stats-section">
-      <div class="stats-title">WebLLM Status</div>
-      <div class="stat-card">
-        <span class="stat-value" id="model-status" style="font-size: 13px;">Checking...</span>
-        <span class="stat-label">Model Status</span>
-      </div>
+    <!-- Dictionary row -->
+    <button class="dictionary-row" id="open-dictionary-row" title="Open Dictionary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+      Personal dictionary
+      <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
+
+    <!-- Model section -->
+    <div class="section-label">Model</div>
+    <div class="control-row stack">
+      <select id="model-select" class="model-select"></select>
+      <span class="model-status-line"><span class="model-status-inline" id="model-status-inline">Not loaded</span><span id="model-size-label"></span></span>
+      <span class="model-hint" id="model-hint"></span>
+    </div>
+    <div class="control-row">
+      <span class="control-label">Memory Opt<span class="setting-sub" id="memory-opt-hint"></span></span>
+      <div class="toggle-switch" id="memory-opt-toggle"></div>
     </div>
 
-    <!-- Cache Statistics -->
-    <div class="stats-section">
-      <div class="stats-title">Cache Statistics</div>
-      <div class="stats-grid">
-        <div class="stat-card">
-          <span class="stat-value" id="cached-count">0</span>
-          <span class="stat-label">Cached Terms</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-value" id="cache-size">0 KB</span>
-          <span class="stat-label">Storage Used</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-value" id="saved-count"><svg class="stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg><span id="saved-count-num">0</span></span>
-          <span class="stat-label">Saved</span>
-        </div>
-        <div class="stat-card" id="open-dictionary-card" style="cursor: pointer;" title="Open Dictionary">
-          <span class="stat-value" style="font-size: 13px;">Open →</span>
-          <span class="stat-label">Dictionary</span>
-        </div>
+    <!-- Preferences section -->
+    <div class="section-label">Preferences</div>
+    <div class="control-row">
+      <span class="control-label">Detail level</span>
+      <div class="depth-picker" id="depth-picker">
+        <button class="depth-btn" data-depth="quick">Quick</button>
+        <button class="depth-btn" data-depth="detailed">Deep</button>
+        <button class="depth-btn" data-depth="eli5">ELI5</button>
       </div>
     </div>
-
-    <!-- Controls -->
-    <div class="controls-section">
-      <div class="control-row">
-        <span class="control-label">Dark Mode</span>
-        <div class="toggle-switch" id="theme-toggle"></div>
-      </div>
-      <div class="control-row">
-        <span class="control-label">Sentence Context</span>
-        <div class="toggle-switch" id="context-toggle"></div>
-      </div>
-      <div class="control-row">
-        <span class="control-label">Detail Level</span>
-        <div class="depth-picker" id="depth-picker">
-          <button class="depth-btn" data-depth="quick">Quick</button>
-          <button class="depth-btn" data-depth="detailed">Deep</button>
-          <button class="depth-btn" data-depth="eli5">ELI5</button>
+    <div class="slider-grid">
+      <div class="slider-cell">
+        <div class="slider-head">
+          <span class="control-label">Text size</span>
+          <span class="value-label" id="size-value">14px</span>
         </div>
+        <input type="range" id="size-slider" class="slider" min="11" max="19" step="1" value="14">
       </div>
-      <div class="control-row">
-        <span class="control-label">Text Size<span class="size-value" id="size-value">14px</span></span>
-        <input type="range" id="size-slider" class="size-slider" min="11" max="19" step="1" value="14">
+      <div class="slider-cell">
+        <div class="slider-head">
+          <span class="control-label">Speech speed</span>
+          <span class="value-label" id="speed-value">1.0x</span>
+        </div>
+        <input type="range" id="speed-slider" class="slider" min="0.6" max="1.6" step="0.1" value="1">
       </div>
-      <div class="control-row">
-        <span class="control-label">Speech Speed<span class="size-value" id="speed-value">1.0x</span></span>
-        <input type="range" id="speed-slider" class="size-slider" min="0.6" max="1.6" step="0.1" value="1">
-      </div>
-      <div class="control-row" id="site-row" style="display: none;">
-        <span class="control-label">On This Site<span class="site-hostname" id="site-hostname"></span></span>
-        <div class="toggle-switch" id="site-toggle"></div>
-      </div>
-      <div class="control-row">
-        <button class="clear-button" id="clear-cache">Clear Cache</button>
-      </div>
+    </div>
+    <div class="control-row">
+      <span class="control-label">Dark mode</span>
+      <div class="toggle-switch" id="theme-toggle"></div>
+    </div>
+    <div class="control-row">
+      <span class="control-label">Use sentence context</span>
+      <div class="toggle-switch" id="context-toggle"></div>
+    </div>
+    <div class="control-row" id="site-row" style="display: none;">
+      <span class="control-label">On this site<span class="site-hostname" id="site-hostname"></span></span>
+      <div class="toggle-switch" id="site-toggle"></div>
+    </div>
+
+    <!-- Cache row -->
+    <div class="cache-row">
+      <span class="control-label">Cache</span>
+      <button class="clear-button" id="clear-cache">Clear cache</button>
     </div>
   </div>
 

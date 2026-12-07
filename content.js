@@ -5,58 +5,6 @@
 
 console.log("[WordWise Content] Content script loaded");
 
-// ============================================
-// Keep-Alive Port Connection
-// ============================================
-let keepAlivePort = null;
-
-function establishKeepAliveConnection() {
-  try {
-    // Check if extension context is still valid
-    if (!chrome.runtime?.id) {
-      console.log('[WordWise Content] Extension context invalidated, cannot establish keep-alive');
-      return;
-    }
-
-    // Connect to background with keep-alive port
-    keepAlivePort = chrome.runtime.connect({ name: 'keepalive' });
-
-    keepAlivePort.onMessage.addListener((message) => {
-      if (message.type === 'ping') {
-        // Respond to ping to keep connection alive
-        console.log('[WordWise Content] Received keep-alive ping');
-      }
-    });
-
-    keepAlivePort.onDisconnect.addListener(() => {
-      console.log('[WordWise Content] Keep-alive port disconnected, reconnecting...');
-      // Check if context is still valid before reconnecting
-      if (chrome.runtime?.id) {
-        setTimeout(establishKeepAliveConnection, 1000);
-      } else {
-        console.log('[WordWise Content] Extension context invalidated, not reconnecting');
-      }
-    });
-
-    console.log('[WordWise Content] Keep-alive port established');
-  } catch (error) {
-    // Check if the error is due to extension context invalidation
-    if (error.message && error.message.includes('Extension context invalidated')) {
-      console.log('[WordWise Content] Extension context invalidated, please refresh the page');
-      return;
-    }
-
-    console.error('[WordWise Content] Error establishing keep-alive:', error);
-    // Only retry if context is still valid
-    if (chrome.runtime?.id) {
-      setTimeout(establishKeepAliveConnection, 5000);
-    }
-  }
-}
-
-// Establish connection on load
-establishKeepAliveConnection();
-
 // Configuration
 const SELECTION_DELAY_MS = 300;
 const MIN_WORD_LENGTH = 3;

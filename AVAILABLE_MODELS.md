@@ -68,11 +68,15 @@ Examples:
 
 ## How to Change Models
 
-Edit `webllm-service.js`:
+Users pick the model in the popup under **AI Model** (Fast / Balanced / Quality).
+The choice is saved to `chrome.storage.local` under `selectedModelId`.
 
-```javascript
-const MODEL_ID = "phi-2-q4f32_1-MLC"; // Change this line
-```
+The default is auto-detected from device capabilities (RAM, CPU cores, GPU
+adapter) in `model-config.js` — low-memory devices default to the Fast model.
+Users can always override this in the popup.
+
+Model registry lives in `model-config.js`; to add a new model, add an entry
+there (verify the ID exists in the WebLLM prebuilt list first).
 
 ### Recommended Models by Use Case
 

@@ -1,12 +1,12 @@
 {
-  "name": "wordwise",
+  "name": "explain-it",
   "version": "1.0.0",
   "type": "module",
-  "description": "WordWise is a Chrome Extension (Manifest V3) that provides instant explanations for any selected text, powered by WebLLM for free, local inference.",
+  "description": "Explain It is a Chrome Extension (Manifest V3) that provides instant explanations for any selected text, powered by WebLLM for free, local inference.",
   "main": "background-proxy.js",
   "scripts": {
     "build": "node build.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test tests/*.test.js"
   },
   "repository": {
     "type": "git",
@@ -23,6 +23,8 @@
     "@mlc-ai/web-llm": "^0.2.80"
   },
   "devDependencies": {
-    "esbuild": "^0.27.0"
+    "esbuild": "^0.27.0",
+    "playwright": "^1.65.2",
+    "sharp": "^0.35.6"
   }
 }

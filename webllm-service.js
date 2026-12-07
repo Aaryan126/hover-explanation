@@ -7,8 +7,14 @@ import * as webllm from "@mlc-ai/web-llm";
 
 import { DEFAULT_DEPTH, getDepthStyle, getFollowupStyle } from "./explanation-styles.js";
 
+import {
+  MODELS,
+  MODEL_STORAGE_KEY,
+  getModelById,
+  resolveModelId
+} from './model-config.js';
+
 // Configuration
-const MODEL_ID = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC"; // Newer + better quality than Phi-2, ~1GB, fast
 const MAX_TOKENS = 150; // Fallback cap; styles override this with their own maxTokens
 const TEMPERATURE = 0.7;
 const STREAM_THROTTLE_MS = 50; // Throttle stream updates for smoother display
@@ -25,9 +31,29 @@ const SYSTEM_PROMPT =
 let engine = null;
 let isInitializing = false;
 let isReady = false;
+let currentModelId = null; // Model the loaded engine was built with
+
+// Guards against stale loads: every reset/init bumps the generation, so
+// a CreateMLCEngine call that finishes after a newer init started can be
+// detected, discarded and unloaded instead of overwriting fresh state
+// (which would leak a second copy of the weights in GPU/RAM)
+let initGeneration = 0;
+let initPromise = null;
+
+// ============================================
+// Model Selection
+// The model comes from the user's saved choice in the popup,
+// falling back to a capability-detected default on first run.
+// ============================================
+async function resolveTargetModelId() {
+  const result = await chrome.storage.local.get([MODEL_STORAGE_KEY]);
+  return resolveModelId(result[MODEL_STORAGE_KEY]);
+}
 
 // ============================================
 // Initialize WebLLM Engine
+// Concurrent callers join the in-flight init via
+// `initPromise` instead of polling state flags.
 // ============================================
 async function initializeEngine(progressCallback) {
   if (isReady && engine) {
@@ -35,40 +61,130 @@ async function initializeEngine(progressCallback) {
     return engine;
   }
 
-  if (isInitializing) {
-    console.log("[WebLLM] Engine initialization already in progress");
-    // Wait for initialization to complete
-    while (isInitializing) {
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    return engine;
+  if (initPromise) {
+    console.log("[WebLLM] Engine initialization already in progress, joining it");
+    return initPromise;
   }
 
-  try {
-    isInitializing = true;
-    console.log(`[WebLLM] Initializing engine with model: ${MODEL_ID}`);
+  const generation = ++initGeneration;
+  isInitializing = true;
 
-    // Create engine with progress callback
-    engine = await webllm.CreateMLCEngine(MODEL_ID, {
-      initProgressCallback: (progress) => {
-        console.log(`[WebLLM] Loading progress: ${progress.text}`);
-        if (progressCallback) {
-          progressCallback(progress);
+  initPromise = (async () => {
+    try {
+      const modelId = await resolveTargetModelId();
+      console.log(`[WebLLM] Initializing engine with model: ${modelId}`);
+
+      const newEngine = await webllm.CreateMLCEngine(modelId, {
+        initProgressCallback: (progress) => {
+          console.log(`[WebLLM] Loading progress: ${progress.text}`);
+          if (progressCallback) {
+            progressCallback(progress);
+          }
         }
+      });
+
+      // A reset or model switch started while we were loading —
+      // this engine is stale, release it and don't publish it
+      if (generation !== initGeneration) {
+        console.log("[WebLLM] Discarding stale engine load (superseded by newer init)");
+        try {
+          if (typeof newEngine.unload === "function") {
+            newEngine.unload();
+          }
+        } catch (unloadError) {
+          console.warn("[WebLLM] Stale engine unload failed:", unloadError);
+        }
+        return engine;
       }
-    });
 
-    isReady = true;
-    isInitializing = false;
-    console.log("[WebLLM] Engine initialized successfully");
-    return engine;
+      engine = newEngine;
+      currentModelId = modelId;
+      isReady = true;
+      console.log("[WebLLM] Engine initialized successfully");
+      return engine;
 
-  } catch (error) {
-    isInitializing = false;
-    isReady = false;
-    console.error("[WebLLM] Failed to initialize engine:", error);
-    throw new Error(`WebLLM initialization failed: ${error.message}`);
+    } catch (error) {
+      console.error("[WebLLM] Failed to initialize engine:", error);
+      throw new Error(`WebLLM initialization failed: ${error.message}`);
+    } finally {
+      if (generation === initGeneration) {
+        isInitializing = false;
+        initPromise = null;
+      }
+    }
+  })();
+
+  return initPromise;
+}
+
+// ============================================
+// Switch Models
+// Saves the user's choice, unloads the current weights
+// (freeing GPU/RAM), then reloads the engine.
+// ============================================
+async function setModel(modelId) {
+  const model = getModelById(modelId);
+  if (!model) {
+    throw new Error(`Unknown model: ${modelId}`);
   }
+
+  // Resolve the PREVIOUS model before saving the new choice — with lazy
+  // loading there may be no loaded engine yet, in which case the previous
+  // model is the stored/detected selection (its weights may still be cached
+  // from an earlier session and must be deleted on switch)
+  const previousModelId = currentModelId || await resolveTargetModelId();
+
+  await chrome.storage.local.set({ [MODEL_STORAGE_KEY]: modelId });
+  console.log(`[WebLLM] Model selection saved: ${modelId}`);
+
+  if (currentModelId === modelId && isReady) {
+    return { changed: false, model };
+  }
+
+  await resetEngine();
+  await initializeEngine();
+
+  // Delete-on-switch policy: remove the previous model's cached weights
+  // so disk holds at most one model. This runs only after the new engine
+  // loaded successfully, so a failed download never leaves the user
+  // without any cached model.
+  if (previousModelId !== modelId) {
+    await deletePreviousModelCache(previousModelId);
+  }
+
+  return { changed: true, model };
+}
+
+// Remove a model's downloaded files (weights, wasm, config) from the
+// browser's cache storage. Best-effort: a cleanup failure is logged,
+// never surfaced as an error to the user.
+async function deletePreviousModelCache(modelId) {
+  try {
+    if (await webllm.hasModelInCache(modelId)) {
+      await webllm.deleteModelAllInfoInCache(modelId);
+      console.log(`[WebLLM] Deleted cached weights of previous model: ${modelId}`);
+    }
+  } catch (error) {
+    console.warn(`[WebLLM] Could not delete cache of ${modelId}:`, error.message);
+  }
+}
+
+// Get the model the running engine was built with (null if not loaded)
+function getCurrentModelId() {
+  return currentModelId;
+}
+
+// Tier ("small" | "medium" | "large") of the model that applies right
+// now: the loaded engine's model, or — before the engine exists — the
+// resolved selection. Used to key the explanation cache per model tier.
+async function getActiveModelTier() {
+  if (currentModelId) {
+    const model = getModelById(currentModelId);
+    return model ? model.tier : "medium";
+  }
+  const modelId = await resolveTargetModelId();
+  const model = getModelById(modelId);
+  return model ? model.tier : "medium";
 }
 
 // ============================================
@@ -226,12 +342,25 @@ function getInitStatus() {
 // ============================================
 async function resetEngine() {
   try {
+    // Invalidate any in-flight load so it can't publish stale state
+    initGeneration++;
+    initPromise = null;
+
     if (engine) {
       console.log("[WebLLM] Resetting engine");
-      // WebLLM doesn't have explicit cleanup, just reset state
+      // Release GPU/RAM held by the loaded weights before dropping
+      // our reference, so a model switch doesn't double memory use
+      try {
+        if (typeof engine.unload === "function") {
+          engine.unload();
+        }
+      } catch (unloadError) {
+        console.warn("[WebLLM] Engine unload failed:", unloadError);
+      }
       engine = null;
       isReady = false;
       isInitializing = false;
+      currentModelId = null;
       console.log("[WebLLM] Engine reset complete");
     }
   } catch (error) {
@@ -248,5 +377,8 @@ export {
   generateExplanationStreaming,
   isEngineReady,
   getInitStatus,
-  resetEngine
+  resetEngine,
+  setModel,
+  getCurrentModelId,
+  getActiveModelTier
 };
