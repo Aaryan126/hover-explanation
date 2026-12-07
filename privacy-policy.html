@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Privacy Policy - WordWise</title>
+    <title>Privacy Policy - Explain It</title>
     <style>
         * {
             margin: 0;
@@ -137,13 +137,16 @@
 <body>
     <div class="container">
         <h1>Privacy Policy</h1>
-        <p><strong>Last Updated:</strong> December 6, 2026</p>
+        <p><strong>Last Updated:</strong> December 7, 2026</p>
 
         <h2>Introduction</h2>
-        <p>WordWise ("we," "our," or "the extension") is a Chrome browser extension that provides AI-generated explanations for technical terms. All AI processing happens <strong>locally on your device</strong>. This Privacy Policy explains how we handle (and do not handle) your information.</p>
+        <p>Explain It ("we," "our," or "the extension") is a Chrome browser extension that provides free, AI-generated explanations for any text you select. All AI processing happens <strong>locally on your device</strong>. This Privacy Policy explains how we handle (and do not handle) your information.</p>
 
         <h2>The Short Version</h2>
-        <p><strong>WordWise sends nothing anywhere.</strong> There is no server, no API, no analytics, and no telemetry. All AI inference runs in your browser via WebGPU.</p>
+        <p><strong>Explain It sends nothing anywhere.</strong> There is no server, no API, no analytics, and no telemetry. All AI inference runs in your browser via WebGPU.</p>
+
+        <h2>Single Purpose</h2>
+        <p>Explain It has one purpose: explaining text that you select on a web page, using an AI model that runs entirely on your device.</p>
 
         <h2>Information Processing</h2>
 
@@ -162,30 +165,37 @@
             <li><strong>Your control:</strong> You can clear the cache at any time via the extension popup.</li>
         </ul>
 
-        <h3>3. Extension Settings</h3>
+        <h3>3. Saved Terms (Dictionary)</h3>
         <ul>
-            <li><strong>What we collect:</strong> Your preferences (theme choice, service enabled/disabled status).</li>
+            <li><strong>What we collect:</strong> When you choose to save a term, the explanation, the selected term, the surrounding sentence, and the page's URL and title are stored so you can find the entry later.</li>
+            <li><strong>Where it's stored:</strong> Locally in your browser's Chrome storage — never on any server.</li>
+            <li><strong>Your control:</strong> Saving happens only when you explicitly click Save. You can remove entries from the Dictionary page at any time, and export them to a file on your device.</li>
+        </ul>
+
+        <h3>4. Extension Settings</h3>
+        <ul>
+            <li><strong>What we collect:</strong> Your preferences — theme, detail level, tooltip text size, speech speed, sentence-context setting, memory option, chosen AI model tier, and a per-site on/off list.</li>
             <li><strong>Where it's stored:</strong> Locally in your browser's Chrome storage only.</li>
             <li><strong>No transmission:</strong> These settings never leave your device.</li>
         </ul>
 
-        <h3>4. AI Model Download</h3>
-        <p>The only network activity WordWise ever performs is a <strong>one-time download of the AI model files</strong> (~1GB) from a public model CDN (Hugging Face), performed by the WebLLM runtime on first use. Your text selections are never included in this or any other request.</p>
+        <h3>5. AI Model Download</h3>
+        <p>The only network activity Explain It ever performs is a <strong>one-time download of the AI model files</strong> (roughly 0.5–1.8 GB depending on the quality tier you choose) from a public model CDN (Hugging Face), performed by the WebLLM runtime. Your text selections are never included in this or any other request. When you switch to a different model tier, the previous tier's cached files are removed from your device.</p>
 
         <h2>What We DO NOT Collect</h2>
         <ul>
             <li>❌ Browsing history</li>
             <li>❌ Personal information (name, email, etc.)</li>
             <li>❌ Cookies or tracking identifiers</li>
-            <li>❌ Website URLs you visit</li>
+            <li>❌ Website URLs you visit (except a page URL you explicitly save to your Dictionary)</li>
             <li>❌ Selected text (it stays on your device)</li>
             <li>❌ Keyboard input or passwords</li>
             <li>❌ Financial or health information</li>
             <li>❌ Analytics or telemetry of any kind</li>
         </ul>
 
-        <h2>Network Permissions</h2>
-        <p>The extension requests <strong>no network permissions</strong> in its manifest. It cannot make requests to any website.</p>
+        <h2>Permissions</h2>
+        <p>The extension requests no broad host permissions and cannot send your data to any server. Its storage permission is used exclusively for the local data described above. The model download succeeds because the Hugging Face CDN explicitly permits cross-origin requests; Explain It never contacts any other server.</p>
 
         <h2>Changes to This Policy</h2>
         <p>We will update this page if the extension's data practices ever change.</p>
