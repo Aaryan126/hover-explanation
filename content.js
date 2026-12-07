@@ -75,8 +75,26 @@ let currentTerm = null;
 let currentContext = null;
 let currentEntry = null; // { term, explanation, context, saved }
 
+// Last position the tooltip was shown at (fallback anchor when the
+// selection is gone, e.g. after clicking a follow-up button)
+let lastTooltipPosition = null;
+
 // Whether sentence context is enabled (toggled from the popup)
 let contextEnabled = true;
+
+// Timestamp of the last mousedown inside the tooltip (0 if the last
+// mousedown was elsewhere). Used to ignore selection changes that
+// our own buttons cause.
+let lastTooltipMouseDown = 0;
+
+// Default explanation depth for fresh lookups: 'quick' | 'detailed' | 'eli5'
+let explanationDepth = 'quick';
+
+// Hostnames where the tooltip is disabled (managed from the popup)
+let blockedSites = [];
+
+// Explanation text font size in px (managed from the popup)
+let tooltipFontSize = 14;
 
 // Pending requests to prevent spam
 let pendingRequests = new Set();
@@ -101,9 +119,22 @@ function initializeTooltip() {
   content.id = 'wordwise-tooltip-content';
   tooltip.appendChild(content);
 
-  // Actions row with the save ("bookmark") button, shown after completion
+  // Follow-up prompts row (Simplify / Example / More detail),
+  // shown after an explanation completes
+  const followups = document.createElement('div');
+  followups.id = 'wordwise-tooltip-followups';
+  WordWiseFooter.appendFollowupButtons(followups, handleFollowupClick);
+  tooltip.appendChild(followups);
+
+  // Actions row with utility buttons (copy, read aloud) on the left
+  // and the save ("bookmark") button on the right, shown after completion
   const actions = document.createElement('div');
   actions.id = 'wordwise-tooltip-actions';
+
+  const utilities = document.createElement('div');
+  utilities.className = 'wordwise-utility-group';
+  WordWiseFooter.appendUtilityButtons(utilities);
+  actions.appendChild(utilities);
 
   const saveBtn = document.createElement('button');
   saveBtn.id = 'wordwise-save-btn';
@@ -114,8 +145,9 @@ function initializeTooltip() {
 
   tooltip.appendChild(actions);
 
-  // Apply current theme
+  // Apply current theme and font size
   applyTheme();
+  applyFontSize();
 
   console.log("[WordWise Content] Tooltip initialized");
 }
@@ -127,7 +159,15 @@ document.addEventListener('mouseup', handleSelection);
 document.addEventListener('selectionchange', handleSelectionChange);
 document.addEventListener('keydown', handleKeyboardShortcut);
 
-// Listen for theme changes from storage (when toggled from popup)
+// Track where the last mousedown happened. Clicking the tooltip's own
+// buttons collapses (or keeps) the page selection, which fires
+// selectionchange — without this guard the tooltip would hide itself
+// or re-request the same term mid-speech.
+document.addEventListener('mousedown', (event) => {
+  lastTooltipMouseDown = event.target.closest('#wordwise-tooltip') ? Date.now() : 0;
+});
+
+// Listen for setting changes from storage (when toggled from the popup)
 chrome.storage.onChanged.addListener((changes, namespace) => {
   if (namespace === 'local' && changes.tooltipTheme) {
     currentTheme = changes.tooltipTheme.newValue;
@@ -141,12 +181,28 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
       console.log(`[WordWise Content] Tooltip doesn't exist yet, will apply on creation`);
     }
   }
+
+  if (namespace === 'local' && changes.explanationDepth) {
+    explanationDepth = changes.explanationDepth.newValue || 'quick';
+    console.log(`[WordWise Content] Explanation depth changed to: ${explanationDepth}`);
+  }
+
+  if (namespace === 'local' && changes.blockedSites) {
+    blockedSites = Array.isArray(changes.blockedSites.newValue) ? changes.blockedSites.newValue : [];
+    console.log(`[WordWise Content] Blocked sites updated: ${blockedSites.length} entries`);
+  }
+
+  if (namespace === 'local' && changes.tooltipFontSize) {
+    tooltipFontSize = changes.tooltipFontSize.newValue || 14;
+    applyFontSize();
+    console.log(`[WordWise Content] Font size changed to: ${tooltipFontSize}px`);
+  }
 });
 
 // ============================================
-// Load Theme from Storage
+// Load Initial Settings from Storage
 // ============================================
-chrome.storage.local.get(['tooltipTheme'], (result) => {
+chrome.storage.local.get(['tooltipTheme', 'explanationDepth', 'blockedSites', 'tooltipFontSize'], (result) => {
   if (result.tooltipTheme) {
     currentTheme = result.tooltipTheme;
     console.log(`[WordWise Content] Loaded theme: ${currentTheme}`);
@@ -155,7 +211,26 @@ chrome.storage.local.get(['tooltipTheme'], (result) => {
     chrome.storage.local.set({ tooltipTheme: currentTheme });
     console.log(`[WordWise Content] Initialized theme to default: ${currentTheme}`);
   }
+
+  if (result.explanationDepth) {
+    explanationDepth = result.explanationDepth;
+  }
+  if (Array.isArray(result.blockedSites)) {
+    blockedSites = result.blockedSites;
+  }
+  if (result.tooltipFontSize) {
+    tooltipFontSize = result.tooltipFontSize;
+  }
+  // Apply size to the tooltip if it already exists
+  applyFontSize();
 });
+
+// Apply the configured font size to the tooltip
+function applyFontSize() {
+  if (tooltip) {
+    tooltip.style.fontSize = tooltipFontSize + 'px';
+  }
+}
 
 // ============================================
 // Keyboard Shortcut Handler (Alt+T to toggle theme)
@@ -247,12 +322,24 @@ function handleSelection(event) {
 // Process Selection
 // ============================================
 function processSelection(event) {
+  // Ignore selection changes triggered by interacting with the tooltip
+  // itself (the flag resets on the next mousedown outside the tooltip)
+  if (Date.now() - lastTooltipMouseDown < 1000) {
+    console.log('[WordWise Content] Ignoring selection change caused by tooltip interaction');
+    return;
+  }
+
   const selection = window.getSelection();
   const selectedText = selection.toString().trim();
 
   // Hide tooltip if no selection
   if (!selectedText) {
-    hideTooltip();
+    // But keep it if the click landed inside the tooltip itself
+    // (e.g. pressing the copy/speak/save buttons collapses the
+    // selection, which fires selectionchange)
+    if (!isSelectionInsideTooltip(selection)) {
+      hideTooltip();
+    }
     return;
   }
 
@@ -273,6 +360,14 @@ function processSelection(event) {
 
   // Always process new selection (even if same text) to cancel any active stream
   handleTextSelection(cleanedText, selection);
+}
+
+// True when the current (collapsed) selection sits inside the tooltip,
+// meaning the user just clicked one of the tooltip's own buttons
+function isSelectionInsideTooltip(selection) {
+  if (!tooltip || !selection || !selection.rangeCount) return false;
+  const node = selection.anchorNode;
+  return !!(node && (node === tooltip || tooltip.contains(node)));
 }
 
 // ============================================
@@ -400,6 +495,12 @@ async function handleTextSelection(text, selection) {
       console.log(`[WordWise Content] Service is disabled, ignoring selection`);
       return;
     }
+
+    // Skip blacklisted sites (managed from the popup's "On This Site" toggle)
+    if (blockedSites.includes(location.hostname)) {
+      console.log(`[WordWise Content] Site "${location.hostname}" is blacklisted, ignoring selection`);
+      return;
+    }
   } catch (error) {
     console.error('[WordWise Content] Failed to check service state:', error);
     if (error.message && error.message.includes('Extension context invalidated')) {
@@ -451,7 +552,8 @@ async function handleTextSelection(text, selection) {
       action: "getExplanationStreaming",
       term: text,
       context: currentContext,
-      requestId: requestId
+      requestId: requestId,
+      depth: explanationDepth
     });
 
     console.log(`[WordWise Content] Streaming request sent for: "${text}" (context: "${currentContext}") (ID: ${requestId})`);
@@ -477,6 +579,12 @@ async function handleTextSelection(text, selection) {
 // Message Listener for Streaming Responses
 // ============================================
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  // Report the current site to the popup (for the per-site toggle)
+  if (request.action === "getSiteInfo") {
+    sendResponse({ hostname: location.hostname });
+    return false; // Synchronous response
+  }
+
   // Ignore messages from outdated requests
   if (request.requestId && request.requestId !== activeRequestId) {
     console.log(`[WordWise Content] Ignoring outdated response (ID: ${request.requestId}, current: ${activeRequestId})`);
@@ -503,13 +611,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       updateTooltip(request.explanation);
       pendingRequests.delete(currentSelection);
 
-      // Show the save button with the correct initial state
+      // Show the footer with the correct initial state
       currentEntry = {
         term: currentTerm,
         explanation: request.explanation,
         context: currentContext || "",
         saved: request.saved || false
       };
+      WordWiseFooter.setExplanation(request.explanation);
       showSaveActions();
       updateSaveButton();
 
@@ -555,17 +664,23 @@ function setTooltipContent(text) {
 }
 
 function showSaveActions() {
-  const actions = document.getElementById('wordwise-tooltip-actions');
-  if (actions) {
-    actions.classList.add('wordwise-actions-visible');
-  }
+  setFooterVisible(true);
 }
 
 function hideSaveActions() {
-  const actions = document.getElementById('wordwise-tooltip-actions');
-  if (actions) {
-    actions.classList.remove('wordwise-actions-visible');
-  }
+  setFooterVisible(false);
+  // Stop any ongoing read-aloud when the footer hides
+  WordWiseFooter.stopSpeech();
+}
+
+// Show/hide both footer rows (utility actions + follow-up prompts)
+function setFooterVisible(visible) {
+  ['wordwise-tooltip-actions', 'wordwise-tooltip-followups'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.toggle('wordwise-footer-visible', visible);
+    }
+  });
 }
 
 function updateSaveButton() {
@@ -604,6 +719,47 @@ async function handleSaveClick(event) {
 }
 
 // ============================================
+// Follow-up Prompt Handling
+// Re-requests the current term with a follow-up style
+// (simplify / example / more) as a fresh streamed explanation
+// ============================================
+function handleFollowupClick(followupId) {
+  if (!currentTerm) return;
+
+  // Check if extension context is still valid
+  if (!chrome.runtime?.id) {
+    console.error('[WordWise Content] Extension context invalidated. Please refresh the page.');
+    return;
+  }
+
+  const requestId = Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+  activeRequestId = requestId;
+  pendingRequests.clear();
+
+  // Hide the footer while the follow-up streams
+  hideSaveActions();
+  currentEntry = null;
+
+  // Show loading state and position the tooltip
+  showTooltip("Loading...", getTooltipAnchorPosition());
+
+  try {
+    chrome.runtime.sendMessage({
+      action: "getExplanationStreaming",
+      term: currentTerm,
+      context: currentContext,
+      requestId: requestId,
+      depth: explanationDepth,
+      followup: followupId
+    });
+    console.log(`[WordWise Content] Follow-up request sent: "${followupId}" for "${currentTerm}" (ID: ${requestId})`);
+  } catch (error) {
+    console.error(`[WordWise Content] Failed to request follow-up:`, error);
+    updateTooltip("Failed to load explanation");
+  }
+}
+
+// ============================================
 // Tooltip Display Functions
 // ============================================
 
@@ -619,6 +775,7 @@ function showTooltip(text, position) {
 
   positionTooltip(position);
   isTooltipActive = true;
+  lastTooltipPosition = position;
 
   console.log(`[WordWise Content] Tooltip shown at (${position.x}, ${position.y})`);
 }
@@ -630,10 +787,20 @@ function updateTooltip(text) {
   setTooltipContent(text);
 
   // Re-position in case content size changed
-  const position = getSelectionPosition();
+  const position = getTooltipAnchorPosition();
   positionTooltip(position);
 
   console.log(`[WordWise Content] Tooltip updated`);
+}
+
+// Preferred anchor: the live selection; fall back to the last tooltip
+// position (e.g. when a follow-up click clears the selection)
+function getTooltipAnchorPosition() {
+  const selection = window.getSelection();
+  if (selection && selection.rangeCount > 0 && selection.toString().trim()) {
+    return getSelectionPosition();
+  }
+  return lastTooltipPosition || getSelectionPosition();
 }
 
 function hideTooltip() {

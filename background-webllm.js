@@ -19,18 +19,28 @@ import {
   isTermSaved
 } from './saved-terms-service.js';
 
+import {
+  DEFAULT_DEPTH,
+  getDepthStyle,
+  getFollowupStyle
+} from './explanation-styles.js';
+
 // Cache configuration
 const CACHE_EXPIRY_DAYS = 7;
 const CACHE_PREFIX = "explanation:";
 
-// Build a cache key that includes the sentence context, so the same term
-// selected in different sentences gets its own (context-correct) explanation
-function getCacheKey(term, context) {
+// Build a cache key that includes the sentence context and the style
+// variant (depth mode or follow-up type), so the same term selected in
+// different sentences — or requested at different depths — gets its own
+// correctly-cached explanation.
+// Variant: "quick" | "detailed" | "eli5" | "fu-simplify" | "fu-example" | "fu-more"
+function getCacheKey(term, context, variant) {
   const normalizedTerm = term.toLowerCase();
-  if (!context) {
-    return CACHE_PREFIX + normalizedTerm;
+  let key = CACHE_PREFIX + normalizedTerm;
+  if (context) {
+    key += "|" + hashString(context);
   }
-  return CACHE_PREFIX + normalizedTerm + "|" + hashString(context);
+  return key + ":" + (variant || DEFAULT_DEPTH);
 }
 
 // Keep-alive configuration
@@ -168,12 +178,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   console.log("[WordWise Background] Received message:", request);
 
   if (request.action === "getExplanation") {
-    handleExplanationRequest(request.term, request.context, sendResponse);
+    handleExplanationRequest(request.term, request.context, request.depth, sendResponse);
     return true; // Keep message channel open for async response
   }
 
   if (request.action === "getExplanationStreaming") {
-    queueStreamingRequest(request.term, sender.tab.id, request.requestId, request.context);
+    queueStreamingRequest(request.term, sender.tab.id, request.requestId, request.context, request.depth, request.followup);
     return false; // Streaming handled via separate messages
   }
 
@@ -256,7 +266,7 @@ function safeSendMessage(tabId, message) {
 // ============================================
 // Queue Management for Single-Threaded WebLLM
 // ============================================
-function queueStreamingRequest(term, tabId, requestId, context) {
+function queueStreamingRequest(term, tabId, requestId, context, depth, followup) {
   console.log(`[WordWise Background] Queueing request for: "${term}" (ID: ${requestId})`);
 
   // Clear the entire queue when a new request comes in
@@ -266,6 +276,8 @@ function queueStreamingRequest(term, tabId, requestId, context) {
     tabId: tabId,
     requestId: requestId,
     context: context || "",
+    depth: depth || DEFAULT_DEPTH,
+    followup: followup || null,
     timestamp: Date.now()
   }];
 
@@ -320,7 +332,7 @@ async function processNextRequest() {
   console.log(`[WordWise Background] Starting to process request for: "${request.term}" (ID: ${request.requestId})`);
 
   try {
-    await handleExplanationRequestStreaming(request.term, request.tabId, request.requestId, request.context);
+    await handleExplanationRequestStreaming(request.term, request.tabId, request.requestId, request.context, request.depth, request.followup);
   } catch (error) {
     console.error(`[WordWise Background] Error processing request:`, error);
     // Send error to content script
@@ -355,8 +367,22 @@ async function processNextRequest() {
 // ============================================
 // Main Handler: Get Explanation (Streaming)
 // ============================================
-async function handleExplanationRequestStreaming(term, tabId, requestId, context) {
+async function handleExplanationRequestStreaming(term, tabId, requestId, context, depth, followup) {
   console.log(`[WordWise Background] Handling streaming request for term: "${term}" (ID: ${requestId})`);
+
+  // Resolve the style variant: follow-up actions take precedence over depth modes
+  const variant = followup ? "fu-" + followup : (depth || DEFAULT_DEPTH);
+  const style = followup ? getFollowupStyle(followup) : getDepthStyle(depth);
+
+  if (!style) {
+    console.error(`[WordWise Background] Unknown style variant: "${variant}" (ID: ${requestId})`);
+    safeSendMessage(tabId, {
+      action: "streamError",
+      error: "Unknown explanation style",
+      requestId: requestId
+    });
+    return;
+  }
 
   // Cancel any active streaming request
   if (activeStreamingRequest) {
@@ -388,10 +414,10 @@ async function handleExplanationRequestStreaming(term, tabId, requestId, context
       return;
     }
 
-    // Check cache first (keyed by term + context)
-    const cached = await getCachedExplanation(term, context);
+    // Check cache first (keyed by term + context + style variant)
+    const cached = await getCachedExplanation(term, context, variant);
     if (cached) {
-      console.log(`[WordWise Background] Cache hit for: "${term}"`);
+      console.log(`[WordWise Background] Cache hit for: "${term}" (${variant})`);
       if (!requestTracker.cancelled) {
         safeSendMessage(tabId, {
           action: "streamComplete",
@@ -404,7 +430,7 @@ async function handleExplanationRequestStreaming(term, tabId, requestId, context
       return;
     }
 
-    console.log(`[WordWise Background] Cache miss for: "${term}". Generating with streaming...`);
+    console.log(`[WordWise Background] Cache miss for: "${term}" (${variant}). Generating with streaming...`);
 
     // Check if cancelled before generation
     if (requestTracker.cancelled) {
@@ -431,7 +457,7 @@ async function handleExplanationRequestStreaming(term, tabId, requestId, context
 
     console.log(`[WordWise Background] Generating with local model...`);
 
-    // Generate explanation with local model streaming (context-aware)
+    // Generate explanation with local model streaming (context + style aware)
     fullExplanation = await generateExplanationStreaming(
       term,
       context,
@@ -448,7 +474,8 @@ async function handleExplanationRequestStreaming(term, tabId, requestId, context
       (progress) => {
         console.log(`[WordWise Background] Generation progress: ${progress.text}`);
       },
-      () => requestTracker.cancelled // Pass cancellation check function
+      () => requestTracker.cancelled, // Pass cancellation check function
+      style
     );
 
     console.log(`[WordWise Background] Local generation complete for: "${term}"`);
@@ -469,7 +496,7 @@ async function handleExplanationRequestStreaming(term, tabId, requestId, context
     }
 
     // Cache the result (only for successful, non-abandoned requests)
-    await cacheExplanation(term, fullExplanation, context);
+    await cacheExplanation(term, fullExplanation, context, variant);
 
     // Send completion message only if not cancelled
     if (!requestTracker.cancelled && !requestTracker.abandoned) {
@@ -505,7 +532,7 @@ async function handleExplanationRequestStreaming(term, tabId, requestId, context
 // ============================================
 // Main Handler: Get Explanation (Non-streaming fallback)
 // ============================================
-async function handleExplanationRequest(term, context, sendResponse) {
+async function handleExplanationRequest(term, context, depth, sendResponse) {
   console.log(`[WordWise Background] Handling request for term: "${term}"`);
 
   try {
@@ -519,8 +546,8 @@ async function handleExplanationRequest(term, context, sendResponse) {
       return;
     }
 
-    // Check cache first (keyed by term + context)
-    const cached = await getCachedExplanation(term, context);
+    // Check cache first (keyed by term + context + style variant)
+    const cached = await getCachedExplanation(term, context, depth || DEFAULT_DEPTH);
     if (cached) {
       console.log(`[WordWise Background] Cache hit for: "${term}"`);
       sendResponse({ success: true, explanation: cached.text, cached: true });
@@ -535,13 +562,14 @@ async function handleExplanationRequest(term, context, sendResponse) {
       await startEngineInitialization();
     }
 
-    // Generate explanation using WebLLM (context-aware)
+    // Generate explanation using WebLLM (context + style aware)
+    const style = getDepthStyle(depth);
     const explanation = await generateExplanation(term, context, (progress) => {
       console.log(`[WordWise Background] Generation progress: ${progress.text}`);
-    });
+    }, style);
 
     // Cache the result
-    await cacheExplanation(term, explanation, context);
+    await cacheExplanation(term, explanation, context, depth || DEFAULT_DEPTH);
 
     console.log(`[WordWise Background] Successfully generated and cached: "${term}"`);
     sendResponse({ success: true, explanation: explanation, cached: false });
@@ -559,9 +587,9 @@ async function handleExplanationRequest(term, context, sendResponse) {
 // Cache Management Functions
 // ============================================
 
-// Get cached explanation (keyed by term + context)
-async function getCachedExplanation(term, context) {
-  const key = getCacheKey(term, context);
+// Get cached explanation (keyed by term + context + style variant)
+async function getCachedExplanation(term, context, variant) {
+  const key = getCacheKey(term, context, variant);
   const result = await chrome.storage.local.get(key);
 
   if (!result[key]) {
@@ -582,9 +610,9 @@ async function getCachedExplanation(term, context) {
   return cached;
 }
 
-// Save explanation to cache (keyed by term + context)
-async function cacheExplanation(term, explanation, context) {
-  const key = getCacheKey(term, context);
+// Save explanation to cache (keyed by term + context + style variant)
+async function cacheExplanation(term, explanation, context, variant) {
+  const key = getCacheKey(term, context, variant);
   const cacheEntry = {
     text: explanation,
     timestamp: Date.now()

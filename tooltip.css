@@ -58,13 +58,14 @@
   background: rgba(0, 0, 0, 0.08);
 }
 
-/* Save ("bookmark") button actions row */
+/* Footer rows (utility actions + follow-up prompts) */
 #wordwise-tooltip-actions {
   display: none;
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.3);
-  text-align: right;
+  align-items: center;
+  justify-content: space-between;
   /* The tooltip container is pointer-events: none, so re-enable here */
   pointer-events: auto;
 }
@@ -73,13 +74,27 @@
   border-top-color: rgba(0, 0, 0, 0.3);
 }
 
-#wordwise-tooltip-actions.wordwise-actions-visible {
-  display: block;
+#wordwise-tooltip-actions.wordwise-footer-visible {
+  display: flex;
+}
+
+/* Follow-up prompts row (Simplify / Example / More detail) */
+#wordwise-tooltip-followups {
+  display: none;
+  margin-top: 12px;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+
+#wordwise-tooltip-followups.wordwise-footer-visible {
+  display: flex;
 }
 
 /* ID selectors + explicit properties so host-page button styles
    can never bleed in (that's what caused the blue button) */
-#wordwise-tooltip #wordwise-save-btn {
+#wordwise-tooltip #wordwise-save-btn,
+#wordwise-tooltip .wordwise-icon-btn {
   appearance: none;
   -webkit-appearance: none;
   display: inline-flex;
@@ -97,17 +112,53 @@
   transition: opacity 0.15s ease;
 }
 
-#wordwise-tooltip #wordwise-save-btn svg {
+#wordwise-tooltip #wordwise-save-btn svg,
+#wordwise-tooltip .wordwise-icon-btn svg {
   width: 15px;
   height: 15px;
   display: block;
 }
 
-#wordwise-tooltip #wordwise-save-btn:hover {
+#wordwise-tooltip #wordwise-save-btn:hover,
+#wordwise-tooltip .wordwise-icon-btn:hover {
   opacity: 0.7;
 }
 
-#wordwise-tooltip.wordwise-light-theme #wordwise-save-btn {
+#wordwise-tooltip.wordwise-light-theme #wordwise-save-btn,
+#wordwise-tooltip.wordwise-light-theme .wordwise-icon-btn {
+  color: #000000;
+}
+
+/* Copy + read-aloud buttons sit together on the left of the actions row */
+.wordwise-utility-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Follow-up pill buttons */
+#wordwise-tooltip .wordwise-followup-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 3px 10px;
+  cursor: pointer;
+  margin: 0;
+  transition: opacity 0.15s ease;
+}
+
+#wordwise-tooltip .wordwise-followup-btn:hover {
+  opacity: 0.7;
+}
+
+#wordwise-tooltip.wordwise-light-theme .wordwise-followup-btn {
+  border-color: rgba(0, 0, 0, 0.3);
   color: #000000;
 }
 

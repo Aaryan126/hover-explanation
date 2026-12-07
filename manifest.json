@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "WordWise - Instant Explanations as You Read",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Select any text for instant, clear explanations. Save words to your dictionary and export them. Runs locally, no accounts.",
   "permissions": [
     "storage"
@@ -16,7 +16,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "js": ["tooltip-actions.js", "content.js"],
       "css": ["tooltip.css"],
       "run_at": "document_idle"
     }

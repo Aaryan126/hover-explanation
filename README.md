@@ -9,6 +9,11 @@
 - **Instant Explanations**: Select any technical term to get a concise 1-2 sentence explanation
 - **100% Local AI**: Runs Qwen2.5-1.5B directly in the browser via WebGPU — nothing leaves your device
 - **Streaming**: Explanations appear token-by-token as they generate
+- **Detail Levels**: Choose Quick / Deep / ELI5 as your default explanation style
+- **Follow-up Actions**: Simplify, Example, and More detail buttons right in the tooltip
+- **Copy & Read Aloud**: One-click copy to clipboard, and text-to-speech with a speed control
+- **Per-Site Toggle**: Disable WordWise on specific sites (Google Docs, Notion, Gmail, ...)
+- **Adjustable Text Size**: Small / Medium / Large explanation text, right from the popup
 - **Smart Caching**: Terms are cached locally for 7 days
 - **Offline-Ready**: Works without an internet connection (after the one-time model download)
 - **Privacy-Focused**: No network requests at all
@@ -63,6 +68,8 @@ Then load it in Chrome:
 | File | Purpose |
 |---|---|
 | `content.js` | Content script: text selection detection + tooltip UI |
+| `tooltip-actions.js` | Content script: tooltip footer (follow-ups, copy, text-to-speech) |
+| `explanation-styles.js` | Prompt variants for depth modes and follow-up actions |
 | `tooltip.css` | Tooltip styling |
 | `background-webllm.js` | Service worker: request queue, caching, keep-alive |
 | `webllm-service.js` | WebLLM engine wrapper: init, streaming generation |

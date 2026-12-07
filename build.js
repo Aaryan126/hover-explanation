@@ -4,7 +4,7 @@
 // ============================================
 
 import * as esbuild from 'esbuild';
-import { copyFile, mkdir, cp } from 'fs/promises';
+import { copyFile, mkdir, cp, readFile, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -43,8 +43,16 @@ try {
   console.log("[Build] Copying extension files...");
 
   await copyFile('content.js', 'dist/content.js');
+  await copyFile('tooltip-actions.js', 'dist/tooltip-actions.js');
   await copyFile('tooltip.css', 'dist/tooltip.css');
-  await copyFile('manifest.json', 'dist/manifest.json');
+
+  // The manifest is copied into dist/, so its internal paths must be
+  // relative to dist/ — the service worker path needs rewriting
+  // (the root manifest points at dist/background.bundle.js for
+  //  running the extension from the project root)
+  const manifest = JSON.parse(await readFile('manifest.json', 'utf8'));
+  manifest.background.service_worker = 'background.bundle.js';
+  await writeFile('dist/manifest.json', JSON.stringify(manifest, null, 2) + '\n');
 
   // Copy popup directory
   await cp('popup', 'dist/popup', { recursive: true });

@@ -166,6 +166,87 @@
       flex-shrink: 0;
     }
 
+    /* Depth Picker (segmented control) */
+    .depth-picker {
+      display: flex;
+      gap: 4px;
+    }
+
+    .depth-btn {
+      appearance: none;
+      -webkit-appearance: none;
+      font-family: inherit;
+      font-size: 9px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid #e0e0e0;
+      background: transparent;
+      color: #000000;
+      cursor: pointer;
+      transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+    }
+
+    .depth-btn:hover {
+      opacity: 0.8;
+    }
+
+    .depth-btn.active {
+      background: #000000;
+      color: #ffffff;
+      border-color: #000000;
+    }
+
+    body.dark .depth-btn {
+      border-color: #3a3a3a;
+      color: #ffffff;
+    }
+
+    body.dark .depth-btn.active {
+      background: #ffffff;
+      color: #000000;
+      border-color: #ffffff;
+    }
+
+    .site-hostname {
+      display: block;
+      font-size: 9px;
+      font-weight: 400;
+      color: #666666;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    body.dark .site-hostname {
+      color: #999999;
+    }
+
+    /* Text Size Slider */
+    .size-slider {
+      width: 120px;
+      accent-color: #000000;
+      cursor: pointer;
+    }
+
+    body.dark .size-slider {
+      accent-color: #ffffff;
+    }
+
+    .size-value {
+      display: block;
+      font-size: 9px;
+      font-weight: 400;
+      color: #666666;
+    }
+
+    body.dark .size-value {
+      color: #999999;
+    }
+
     .toggle-switch.active {
       background: #000000;
     }
@@ -289,6 +370,26 @@
       <div class="control-row">
         <span class="control-label">Sentence Context</span>
         <div class="toggle-switch" id="context-toggle"></div>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Detail Level</span>
+        <div class="depth-picker" id="depth-picker">
+          <button class="depth-btn" data-depth="quick">Quick</button>
+          <button class="depth-btn" data-depth="detailed">Deep</button>
+          <button class="depth-btn" data-depth="eli5">ELI5</button>
+        </div>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Text Size<span class="size-value" id="size-value">14px</span></span>
+        <input type="range" id="size-slider" class="size-slider" min="11" max="19" step="1" value="14">
+      </div>
+      <div class="control-row">
+        <span class="control-label">Speech Speed<span class="size-value" id="speed-value">1.0x</span></span>
+        <input type="range" id="speed-slider" class="size-slider" min="0.6" max="1.6" step="0.1" value="1">
+      </div>
+      <div class="control-row" id="site-row" style="display: none;">
+        <span class="control-label">On This Site<span class="site-hostname" id="site-hostname"></span></span>
+        <div class="toggle-switch" id="site-toggle"></div>
       </div>
       <div class="control-row">
         <button class="clear-button" id="clear-cache">Clear Cache</button>

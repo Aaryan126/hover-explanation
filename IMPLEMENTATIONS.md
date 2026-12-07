@@ -1,6 +1,6 @@
 # WordWise — Implementation Reference
 
-**Last Updated:** December 6, 2026
+**Last Updated:** December 7, 2026
 
 This document describes every optimization and feature currently implemented in WordWise, with the key files and settings for each.
 
@@ -39,6 +39,42 @@ Tooltip renders streamed explanation (content.js)
 See [AVAILABLE_MODELS.md](AVAILABLE_MODELS.md) for swap-in alternatives.
 
 ---
+
+## Detail Levels (Depth Modes)
+
+**Purpose:** Let users pick how thorough fresh explanations are.
+
+| Depth | Prompt instruction | Max tokens | Storage key |
+|---|---|---|---|
+| Quick (default) | "in 1-2 clear sentences" | 150 | `explanationDepth: "quick"` |
+| Deep | One paragraph of 4-6 sentences: what/how/why | 300 | `explanationDepth: "detailed"` |
+| ELI5 | Simple words, short sentences, one everyday analogy | 220 | `explanationDepth: "eli5"` |
+
+- **Where:** a segmented control in the popup (`popup/`); `content.js` reads the setting and sends it with every request.
+- **Pipeline:** `explanation-styles.js` maps the depth to a prompt instruction + token cap; `webllm-service.js` splices the instruction into the user prompt.
+- **Cache:** depth is part of the cache key variant (see Caching), so switching depth regenerates rather than reuses the wrong style.
+
+## Follow-up Actions (Tooltip Footer)
+
+**Purpose:** After an explanation completes, the tooltip footer shows three pill buttons — **Simplify**, **Example**, **More detail** — so a single lookup can turn into a conversation.
+
+- **Where:** `tooltip-actions.js` (loaded before `content.js`; both share the content-script isolated world) builds the buttons; `content.js → handleFollowupClick()` re-runs the normal streaming pipeline with `followup: <id>`.
+- **Self-contained prompts:** each follow-up is an independent prompt built from term + sentence context + its own instruction (e.g. Example = "explain in 1-2 sentences, then give one concrete everyday example"). This keeps them cacheable — no dependency on the previous reply's text.
+- **Pipeline:** identical to depth modes; the variant key is `fu-<id>` (e.g. `fu-example`).
+
+## Tooltip Footer Utilities
+
+- **Copy** — copies the explanation as plain text (markdown stripped). Uses `navigator.clipboard` with an `execCommand` fallback for pages that restrict it; briefly swaps to a check icon on success.
+- **Read aloud** — text-to-speech via the browser's built-in `speechSynthesis` (no network, no model cost). Click again to stop; speech auto-cancels when the tooltip hides. Speed (0.6x–1.6x) is chosen in the popup and stored as `ttsRate`.
+- Both live in the actions row next to the Save button, in `tooltip-actions.js`.
+
+## Per-Site Blacklist
+
+**Purpose:** Disable WordWise on sites where selection tooltips are annoying (Google Docs, Notion, Gmail, ...).
+
+- **Storage:** `chrome.storage.local → blockedSites` (array of hostnames).
+- **Popup:** an "On This Site" toggle. The hostname is obtained by messaging the content script (`getSiteInfo`) — no extra permissions needed. The row hides on pages without a content script (e.g. `chrome://` pages).
+- **Content script:** `handleTextSelection()` checks `location.hostname` against the list and silently ignores selections on blocked sites.
 
 ## Generation Limits
 
@@ -118,9 +154,11 @@ See [AVAILABLE_MODELS.md](AVAILABLE_MODELS.md) for swap-in alternatives.
 |---|---|---|
 | Storage | `chrome.storage.local` | `background-webllm.js` |
 | Expiry | 7 days (`CACHE_EXPIRY_DAYS`) | Expired entries removed on read |
-| Key format | `explanation:<term>` or `explanation:<term>|<context-hash>` | Context-aware (see above) |
+| Key format | `explanation:<term>[:<context-hash>]:<variant>` | `variant` = depth (`quick`/`detailed`/`eli5`) or follow-up (`fu-simplify`/...) |
 | Bypass | Abandoned/cancelled requests are never cached | — |
 | Management | Clear cache + view stats from the popup | `popup/` |
+
+Note: keys from before the variant suffix existed are simply never matched again; they expire after 7 days or are removed by "Clear Cache".
 
 ---
 
@@ -145,4 +183,6 @@ MV3 service workers sleep aggressively, which would force a full model reload. T
 - **Streaming display** — tokens appear live, throttled to 50ms updates (`STREAM_THROTTLE_MS`) for smooth rendering
 - **Markdown rendering** — `**bold**`, `*italic*`, `` `code` `` with HTML escaping (XSS-safe)
 - **Themes** — dark/light toggle via popup or `Alt+T`, persisted in storage
+- **Text size** — slider from 11px to 19px (`tooltipFontSize`), applied to the tooltip inline so it overrides the stylesheet
 - **Smart positioning** — tooltip re-centers on the selection and flips above/below to stay in the viewport
+- **Click-safe footer** — clicks inside the tooltip are tracked via mousedown, so the selection changes they cause never hide the tooltip or re-trigger a lookup (keeps copy/speech/save from being interrupted)
