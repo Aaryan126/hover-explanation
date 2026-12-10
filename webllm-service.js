@@ -43,7 +43,7 @@ let initPromise = null;
 // ============================================
 // Model Selection
 // The model comes from the user's saved choice in the popup,
-// falling back to a capability-detected default on first run.
+// falling back to a 0.5B default on first run.
 // ============================================
 async function resolveTargetModelId() {
   const result = await chrome.storage.local.get([MODEL_STORAGE_KEY]);

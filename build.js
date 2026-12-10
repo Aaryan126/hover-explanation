@@ -59,6 +59,19 @@ try {
 
   // Copy dictionary page directory
   await cp('dictionary', 'dist/dictionary', { recursive: true });
+  await cp('selection', 'dist/selection', { recursive: true });
+  await cp('pdf', 'dist/pdf', { recursive: true });
+  const pdfVendor = 'dist/pdf/vendor';
+  await mkdir(pdfVendor, { recursive: true });
+  for (const file of ['pdf.mjs', 'pdf.worker.mjs']) {
+    await copyFile(`node_modules/pdfjs-dist/build/${file}`, `${pdfVendor}/${file}`);
+  }
+  await copyFile('node_modules/pdfjs-dist/web/pdf_viewer.css', `${pdfVendor}/pdf_viewer.css`);
+  for (const directory of ['cmaps', 'standard_fonts', 'wasm']) {
+    await cp(`node_modules/pdfjs-dist/${directory}`, `${pdfVendor}/${directory}`, { recursive: true });
+  }
+  // The root manifest is also supported for development loading.
+  await cp(pdfVendor, 'pdf/vendor', { recursive: true });
 
   // Copy icons directory
   await cp('icons', 'dist/icons', { recursive: true });

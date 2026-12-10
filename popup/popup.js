@@ -557,7 +557,7 @@ async function loadModelState(retryCount = 0) {
     const { models, savedModelId, loadedModelId, detectedDefaultId } = response;
 
     // The effective choice: what the user saved, or the
-    // capability-detected default shown as the current selection
+    // 0.5B default shown as the current selection
     const effectiveModelId = savedModelId || loadedModelId || detectedDefaultId;
 
     modelSelect.innerHTML = "";

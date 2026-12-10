@@ -101,3 +101,11 @@ Everything runs locally. Selected text never leaves your device — see [PRIVACY
 ## Technical Details
 
 For a full breakdown of every optimization and feature (context-aware explanations, generation limits, caching, memory optimizations, keep-alive), see [IMPLEMENTATIONS.md](IMPLEMENTATIONS.md).
+## PDFs in the browser
+
+Open PDFs normally. Explain It automatically hosts Chrome's real PDF viewer in a full-window embed, preserving its toolbar, thumbnails, zoom, printing, and rendering. Highlight a word or phrase to display an explanation automatically; no right-click or popup action is needed.
+
+The host uses Chrome's native PDF selection messaging bridge with a same-origin PDF blob. The address bar therefore shows an extension URL containing the original document URL. It does not use the custom PDF.js reader. Explanations appear beneath the highlight (or above it when there is insufficient space). Because Chrome returns text without selection coordinates, the host compares local tab screenshots to locate newly highlighted pixels. These images stay in memory and are never uploaded or saved. Captures are restricted to the active PDF host tab and throttled to Chrome's limit. Scanned PDFs need selectable text (OCR) first. This internal Chrome bridge may change in future browser releases.
+
+After updating, run `npm run build`, reload the extension at `chrome://extensions`, accept site permissions if prompted, and reopen the original PDF. For local files, enable **Allow access to file URLs** once in the extension's details. Disabled service and blocked sites keep the standard PDF navigation. Explicit PDF downloads remain downloads. Links requiring a one-time response or POST body may not support the host's second request.
+

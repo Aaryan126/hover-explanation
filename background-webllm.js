@@ -14,6 +14,12 @@ import {
   getActiveModelTier
 } from './webllm-service.js';
 
+import { registerSelectionMenu } from './selection-menu.js';
+import { registerPdfNavigation } from './pdf-navigation.js';
+
+registerSelectionMenu();
+registerPdfNavigation();
+
 import {
   MODELS,
   MODEL_STORAGE_KEY,
@@ -165,7 +171,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 
   if (request.action === "getExplanationStreaming") {
-    queueStreamingRequest(request.term, sender.tab.id, request.requestId, request.context, request.depth, request.followup);
+    queueStreamingRequest(request.term, sender.tab?.id ?? null, request.requestId, request.context, request.depth, request.followup);
     return false; // Streaming handled via separate messages
   }
 
@@ -289,7 +295,10 @@ async function handleSetModel(modelId, sendResponse) {
 // ============================================
 function safeSendMessage(tabId, message) {
   try {
-    chrome.tabs.sendMessage(tabId, message);
+    const delivery = tabId == null
+      ? chrome.runtime.sendMessage(message)
+      : chrome.tabs.sendMessage(tabId, message);
+    delivery.catch(error => console.debug('[WordWise Background] Receiver closed:', error.message));
   } catch (error) {
     console.error(`[WordWise Background] Failed to send message to tab ${tabId}:`, error);
   }

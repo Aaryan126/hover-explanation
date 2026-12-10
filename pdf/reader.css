@@ -1,0 +1,9 @@
+body { margin: 0; background: #e6e8eb; color: #20232a; font-family: system-ui, sans-serif; }
+header { position: sticky; top: 0; z-index: 10; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; padding: 14px 20px; background: #fff; border-bottom: 1px solid #cdd1d7; }
+button, select, .file-label { font: inherit; border: 1px solid #afb5bf; border-radius: 6px; padding: 7px 12px; background: #fff; cursor: pointer; }
+input { max-width: 220px; }
+#status { margin: 16px 20px; }
+#pages { padding: 0 20px 30px; overflow: auto; }
+.pdf-page { position: relative; margin: 0 auto 20px; background: #fff; box-shadow: 0 2px 8px #0002; }
+.pdf-page canvas { display: block; }
+.textLayer { user-select: text; }

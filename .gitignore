@@ -26,6 +26,7 @@ build/
 
 # Node modules (if you add any build tools later)
 node_modules/
+pdf/vendor/
 package-lock.json
 yarn.lock
 

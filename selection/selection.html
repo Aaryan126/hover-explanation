@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Explain It — Selected text</title>
+  <link rel="stylesheet" href="selection.css">
+</head>
+<body>
+  <main>
+    <p class="brand">Explain It</p>
+    <h1 id="term">Selected text</h1>
+    <p id="source"></p>
+    <label for="depth">Explanation style</label>
+    <select id="depth">
+      <option value="quick">Quick</option>
+      <option value="detailed">Detailed</option>
+      <option value="eli5">Simple</option>
+    </select>
+    <p id="explanation" role="status" aria-live="polite">Loading…</p>
+    <button id="retry" type="button">Explain</button>
+    <button id="save" type="button" disabled>Save to dictionary</button>
+    <p id="feedback" role="status"></p>
+  </main>
+  <script src="selection.js"></script>
+</body>
+</html>

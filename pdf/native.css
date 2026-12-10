@@ -1,0 +1,4 @@
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #282828; }
+#native-pdf { position: fixed; inset: 0; display: block; width: 100%; height: 100%; border: 0; }
+#pdf-status { position: fixed; top: 70px; left: 24px; right: 24px; padding: 16px; color: white; background: #333; font: 14px/1.6 system-ui, sans-serif; }
+#pdf-status[hidden] { display: none; }

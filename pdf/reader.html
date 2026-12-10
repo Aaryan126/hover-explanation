@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Explain It PDF reader</title>
+  <link rel="stylesheet" href="vendor/pdf_viewer.css">
+  <link rel="stylesheet" href="reader.css">
+  <link rel="stylesheet" href="../tooltip.css">
+</head>
+<body>
+  <header>
+    <strong>Explain It · PDF reader</strong>
+    <label class="file-label">Open PDF <input id="file" type="file" accept="application/pdf,.pdf"></label>
+    <label>Zoom <select id="zoom"><option value="1">100%</option><option value="1.25" selected>125%</option><option value="1.5">150%</option></select></label>
+  </header>
+  <p id="status" role="status">Choose a PDF above. Highlight a word or phrase to see its explanation.</p>
+  <main id="pages"></main>
+  <script src="../tooltip-actions.js"></script>
+  <script src="../content.js"></script>
+  <script type="module" src="reader.js"></script>
+</body>
+</html>

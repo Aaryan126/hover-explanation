@@ -60,49 +60,12 @@ describe('model registry', () => {
   });
 });
 
-describe('capability gating (detectDefaultModelId)', () => {
-  test('capable device gets the medium (Balanced) default', async () => {
-    assert.equal(await detectDefaultModelId(GOOD_ENV), getModelByTier('medium').id);
-  });
-
-  test('low memory (< 8 GB) downgrades to small', async () => {
-    assert.equal(
-      await detectDefaultModelId({ ...GOOD_ENV, deviceMemory: 4 }),
-      getModelByTier('small').id
-    );
-  });
-
-  test('low CPU core count downgrades to small', async () => {
-    assert.equal(
-      await detectDefaultModelId({ ...GOOD_ENV, cores: 4 }),
-      getModelByTier('small').id
-    );
-  });
-
-  test('missing WebGPU support downgrades to small', async () => {
-    assert.equal(
-      await detectDefaultModelId({ ...GOOD_ENV, hasGpu: false }),
-      getModelByTier('small').id
-    );
-  });
-
-  test('software-only GPU (fallback adapter) downgrades to small', async () => {
-    assert.equal(
-      await detectDefaultModelId({ ...GOOD_ENV, isFallbackAdapter: true }),
-      getModelByTier('small').id
-    );
-  });
-
-  test('unknown capability values do NOT downgrade (probe-failure semantics)', async () => {
-    assert.equal(
-      await detectDefaultModelId({ deviceMemory: null, cores: null, hasGpu: undefined, isFallbackAdapter: false }),
-      getModelByTier('medium').id
-    );
-  });
-
-  test('gating only lowers the default — never above medium', async () => {
-    // Even a great device gets medium by default, not large
-    assert.notEqual(await detectDefaultModelId(GOOD_ENV), getModelByTier('large').id);
+describe('default model (detectDefaultModelId)', () => {
+  test('defaults to 0.5B on capable, constrained, and unknown devices', async () => {
+    for (const env of [GOOD_ENV, { deviceMemory: 2, cores: 2, hasGpu: false }, {}]) {
+      assert.equal(await detectDefaultModelId(env), getModelByTier('small').id);
+    }
+    assert.equal(await detectDefaultModelId(), getModelByTier('small').id);
   });
 });
 

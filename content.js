@@ -107,6 +107,27 @@ document.addEventListener('mouseup', handleSelection);
 document.addEventListener('selectionchange', handleSelectionChange);
 document.addEventListener('keydown', handleKeyboardShortcut);
 
+// Only our native-PDF host dispatches selections obtained through Chrome's
+// PDF messaging bridge; normal webpages keep the existing DOM selection flow.
+if (location.protocol === 'chrome-extension:' && location.pathname === '/pdf/native.html') {
+  document.addEventListener('wordwise-native-clear', () => {
+    activeRequestId = null;
+    pendingRequests.clear();
+    if (isTooltipActive) hideTooltip();
+  });
+  document.addEventListener('wordwise-native-selection', event => {
+    const { text, position } = event.detail || {};
+    if (typeof text !== 'string' || text.length < MIN_WORD_LENGTH) return;
+    if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y)) return;
+    if (text.length > MAX_SELECTION_LENGTH) {
+      initializeTooltip();
+      showTooltip('Selection too long. Please select fewer words.', position);
+      return;
+    }
+    handleTextSelection(text, null, position);
+  });
+}
+
 // Track where the last mousedown happened. Clicking the tooltip's own
 // buttons collapses (or keeps) the page selection, which fires
 // selectionchange — without this guard the tooltip would hide itself
@@ -375,7 +396,7 @@ function parseMarkdown(text) {
 // ============================================
 function getSentenceContext(selection) {
   try {
-    if (!selection.rangeCount) return "";
+    if (!selection?.rangeCount) return "";
 
     const range = selection.getRangeAt(0);
     const node = range.startContainer;
@@ -422,7 +443,7 @@ function getSentenceContext(selection) {
 // ============================================
 // Handle Text Selection (with Streaming)
 // ============================================
-async function handleTextSelection(text, selection) {
+async function handleTextSelection(text, selection, nativePosition) {
   console.log(`[WordWise Content] Selected text: "${text}"`);
 
   // Check if extension context is valid FIRST
@@ -445,7 +466,9 @@ async function handleTextSelection(text, selection) {
     }
 
     // Skip blacklisted sites (managed from the popup's "On This Site" toggle)
-    if (blockedSites.includes(location.hostname)) {
+    const sourceHostname = document.body.dataset.pdfSource
+      ? new URL(document.body.dataset.pdfSource).hostname : location.hostname;
+    if (blockedSites.includes(sourceHostname)) {
       console.log(`[WordWise Content] Site "${location.hostname}" is blacklisted, ignoring selection`);
       return;
     }
@@ -474,7 +497,7 @@ async function handleTextSelection(text, selection) {
   initializeTooltip();
 
   // Get selection position
-  const position = getSelectionPosition();
+  const position = nativePosition || getSelectionPosition();
 
   // Show loading state
   showTooltip("Loading...", position);
@@ -529,7 +552,8 @@ async function handleTextSelection(text, selection) {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   // Report the current site to the popup (for the per-site toggle)
   if (request.action === "getSiteInfo") {
-    sendResponse({ hostname: location.hostname });
+    sendResponse({ hostname: document.body.dataset.pdfSource
+      ? new URL(document.body.dataset.pdfSource).hostname : location.hostname });
     return false; // Synchronous response
   }
 
@@ -650,7 +674,7 @@ async function handleSaveClick(event) {
         term: currentEntry.term,
         explanation: currentEntry.explanation,
         context: currentEntry.context,
-        url: location.href,
+        url: document.body.dataset.pdfSource || location.href,
         title: document.title,
         timestamp: Date.now()
       }
