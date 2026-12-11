@@ -1,6 +1,6 @@
 {
   "name": "explain-it",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Explain It is a Chrome Extension (Manifest V3) that provides instant explanations for any selected text, powered by WebLLM for free, local inference.",
   "main": "background-proxy.js",

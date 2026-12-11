@@ -179,6 +179,8 @@
             <li><strong>No transmission:</strong> These settings never leave your device.</li>
         </ul>
 
+        <p>The extension also reads total physical RAM locally to choose the initial AI model. This hardware value is held only in memory and is not transmitted or stored persistently. Manual model choices take priority.</p>
+
         <h3>5. AI Model Download</h3>
         <p>The only network activity Explain It ever performs is a <strong>one-time download of the AI model files</strong> (roughly 0.5–1.8 GB depending on the quality tier you choose) from a public model CDN (Hugging Face), performed by the WebLLM runtime. Your text selections are never included in this or any other request. When you switch to a different model tier, the previous tier's cached files are removed from your device.</p>
 

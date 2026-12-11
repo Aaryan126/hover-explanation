@@ -1,7 +1,7 @@
 // ============================================
 // WordWise Memory Opt Service
 // Keep-alive pings that prevent Chrome from killing
-// the service worker during the five-minute retention window,
+// the service worker during the 30-minute retention window,
 // or continuously when Memory Opt is OFF.
 // ============================================
 

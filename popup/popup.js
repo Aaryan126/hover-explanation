@@ -38,6 +38,9 @@ let currentSiteHostname = null;
 // ============================================
 document.addEventListener('DOMContentLoaded', () => {
   console.log("[WordWise Popup] DOM loaded, initializing...");
+  chrome.runtime.sendMessage({ action: 'preloadCachedModel' }).catch(error => {
+    console.debug('[WordWise Popup] Cached model preload unavailable:', error);
+  });
   loadCacheStats();
   loadSavedCount();
   loadCurrentTheme();
@@ -343,7 +346,7 @@ function applyContextState(enabled) {
 
 // ============================================
 // Memory Opt Management
-// ON (default): model unloads after five idle minutes —
+// ON (default): model unloads after 30 idle minutes —
 //   minimal memory, reload from disk cache on next use.
 // OFF: model stays resident for instant hovers (~1-2 GB).
 // ============================================
@@ -377,7 +380,7 @@ async function toggleMemoryOpt() {
 function applyMemoryOptState(on) {
   memoryOptToggle.classList.toggle('active', on);
   memoryOptHintEl.textContent = on
-    ? "Unload after 5 minutes of inactivity. Reloads from disk on next use."
+    ? "Unload after 30 minutes idle. Downloaded models preload when Chrome starts or this popup opens."
     : "Model stays loaded (~1-2 GB) for instant hovers.";
   if (memoryOptSubEl) memoryOptSubEl.textContent = "";
 }
@@ -557,7 +560,7 @@ async function loadModelState(retryCount = 0) {
     const { models, savedModelId, loadedModelId, detectedDefaultId } = response;
 
     // The effective choice: what the user saved, or the
-    // 0.5B default shown as the current selection
+    // hardware-based default shown as the current selection
     const effectiveModelId = savedModelId || loadedModelId || detectedDefaultId;
 
     modelSelect.innerHTML = "";

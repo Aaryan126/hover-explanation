@@ -9,12 +9,13 @@ import {
   getModelById,
   getModelByTier,
   detectDefaultModelId,
-  resolveModelId
+  resolveModelId,
+  readPhysicalMemoryGb
 } from '../model-config.js';
 
-// A capable device: >= 8 GB RAM, many cores, real GPU
+// A device with more than 8 GiB of physical memory
 const GOOD_ENV = {
-  deviceMemory: 8,
+  memoryGb: 16,
   cores: 10,
   hasGpu: true,
   isFallbackAdapter: false
@@ -61,11 +62,34 @@ describe('model registry', () => {
 });
 
 describe('default model (detectDefaultModelId)', () => {
-  test('defaults to 0.5B on capable, constrained, and unknown devices', async () => {
-    for (const env of [GOOD_ENV, { deviceMemory: 2, cores: 2, hasGpu: false }, {}]) {
-      assert.equal(await detectDefaultModelId(env), getModelByTier('small').id);
+  test('uses Fast at or below 8 GiB and Balanced above it', async () => {
+    for (const memoryGb of [2, 4, 6, 8]) {
+      assert.equal(await detectDefaultModelId({ memoryGb }), getModelByTier('small').id);
+    }
+    for (const memoryGb of [12, 16, 24, 32, 64]) {
+      assert.equal(await detectDefaultModelId({ memoryGb }), getModelByTier('medium').id);
+    }
+  });
+
+  test('unknown or invalid memory conservatively selects Fast', async () => {
+    for (const memoryGb of [undefined, null, NaN, Infinity, 0, -1, '16']) {
+      assert.equal(await detectDefaultModelId({ memoryGb }), getModelByTier('small').id);
     }
     assert.equal(await detectDefaultModelId(), getModelByTier('small').id);
+  });
+
+  test('physical memory reader handles valid capacity, missing APIs, and failures', async () => {
+    assert.equal(await readPhysicalMemoryGb({ getInfo: async () => ({ capacity: 16 * 1024 ** 3 }) }), 16);
+    for (const capacity of [undefined, NaN, Infinity, 0, -1, '16000000000']) {
+      assert.equal(await readPhysicalMemoryGb({ getInfo: async () => ({ capacity }) }), null);
+    }
+    assert.equal(await readPhysicalMemoryGb({}), null);
+    assert.equal(await readPhysicalMemoryGb({ getInfo: async () => { throw new Error('Unavailable'); } }), null);
+  });
+
+  test('free memory does not change the default for a given device', async () => {
+    assert.equal(await detectDefaultModelId({ memoryGb: 16, availableGb: 1 }), getModelByTier('medium').id);
+    assert.equal(await detectDefaultModelId({ memoryGb: 8, availableGb: 7 }), getModelByTier('small').id);
   });
 });
 
@@ -78,7 +102,7 @@ describe('model resolution (resolveModelId)', () => {
   });
 
   test('a valid stored choice wins even on weak devices (gating is default-only)', async () => {
-    const weakEnv = { ...GOOD_ENV, deviceMemory: 2 };
+    const weakEnv = { ...GOOD_ENV, memoryGb: 2 };
     assert.equal(
       await resolveModelId('Qwen2.5-1.5B-Instruct-q4f16_1-MLC', weakEnv),
       'Qwen2.5-1.5B-Instruct-q4f16_1-MLC'

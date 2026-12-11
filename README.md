@@ -7,7 +7,7 @@
 ## Features
 
 - **Instant Explanations**: Select any technical term to get a concise 1-2 sentence explanation
-- **100% Local AI**: Runs Qwen2.5-1.5B directly in the browser via WebGPU — nothing leaves your device
+- **100% Local AI**: Runs Qwen2.5 directly in the browser via WebGPU — nothing leaves your device
 - **Streaming**: Explanations appear token-by-token as they generate
 - **Detail Levels**: Choose Quick / Deep / ELI5 as your default explanation style
 - **Follow-up Actions**: Simplify, Example, and More detail buttons right in the tooltip
@@ -40,7 +40,7 @@
 └────────────────────────────────────────────┘
 ```
 
-**Model**: `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (~1GB, downloaded once on first use, cached by the browser). See [AVAILABLE_MODELS.md](AVAILABLE_MODELS.md) for alternatives.
+**Default model**: Qwen2.5 0.5B at 8 GB RAM or less, Qwen2.5 1.5B above 8 GB. Total physical RAM is read locally using `system.memory`; unknown memory falls back to 0.5B. Manual choices always take priority. Model files are downloaded on first use and cached by the browser. See [AVAILABLE_MODELS.md](AVAILABLE_MODELS.md) for alternatives.
 
 ---
 

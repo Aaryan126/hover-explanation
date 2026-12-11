@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Explain It: Instant Explanations for Text",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Free instant explanations for any text you select. Runs locally in your browser \u2014 no accounts needed. Save words to your dictionary.",
   "permissions": [
     "storage",
+    "system.memory",
     "contextMenus",
     "webRequest",
     "webNavigation"

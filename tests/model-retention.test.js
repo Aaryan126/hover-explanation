@@ -22,14 +22,14 @@ function setup() {
   return { retention, state, advance };
 }
 
-test('stays lazy on startup; unloads exactly five idle minutes after use', () => {
+test('stays lazy on startup; unloads exactly 30 idle minutes after use', () => {
   const { retention, state, advance } = setup();
-  assert.equal(MODEL_IDLE_TIMEOUT_MS, 300000);
+  assert.equal(MODEL_IDLE_TIMEOUT_MS, 1800000);
   retention.configure(true);
   assert.equal(state.alive, false);
   const finish = retention.begin();
   finish();
-  advance(299999);
+  advance(1799999);
   assert.equal(state.releases, 0);
   assert.equal(state.alive, true);
   advance(1);
@@ -40,24 +40,24 @@ test('stays lazy on startup; unloads exactly five idle minutes after use', () =>
 test('new requests reset the full idle window', () => {
   const { retention, state, advance } = setup();
   retention.begin()();
-  advance(240000);
+  advance(1740000);
   retention.begin()();
   advance(60000);
   assert.equal(state.releases, 0);
-  advance(240000);
+  advance(1740000);
   assert.equal(state.releases, 1);
 });
 
 test('does not unload during long or overlapping operations', () => {
   const { retention, state, advance } = setup();
   const finishA = retention.begin(), finishB = retention.begin();
-  advance(600000);
+  advance(3600000);
   finishA();
-  advance(600000);
+  advance(3600000);
   assert.equal(state.releases, 0);
   finishB();
   finishB(); // Completion is idempotent.
-  advance(300000);
+  advance(1800000);
   assert.equal(state.releases, 1);
 });
 
@@ -65,11 +65,11 @@ test('OFF cancels expiry; enabling it starts a fresh bounded window', () => {
   const { retention, state, advance } = setup();
   retention.begin()();
   retention.configure(false);
-  advance(900000);
+  advance(5400000);
   assert.equal(state.releases, 0);
   assert.equal(state.alive, true);
   retention.configure(true, true);
-  advance(300000);
+  advance(1800000);
   assert.equal(state.releases, 1);
   assert.equal(state.alive, false);
 });
@@ -77,9 +77,9 @@ test('OFF cancels expiry; enabling it starts a fresh bounded window', () => {
 test('a request after unloading starts a new warm period', () => {
   const { retention, state, advance } = setup();
   retention.begin()();
-  advance(300000);
+  advance(1800000);
   retention.begin()();
   assert.equal(state.alive, true);
-  advance(300000);
+  advance(1800000);
   assert.equal(state.releases, 2);
 });

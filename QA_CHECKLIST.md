@@ -24,18 +24,23 @@ sections gate the later ones. Mark each item ✅ / ❌ / ⚠️ (worked with qui
 ## A. Fresh install & first run (Memory Opt ON, default)
 
 - [ ] A1. Load `dist/`, open the popup: Service toggle ON, Memory Opt ON with hint
-      "Unloads model after 5 minutes idle", AI Model = "Balanced — Qwen2.5 1.5B".
-- [ ] A2. Chrome Task Manager (Shift+Esc): no Explain It worker process running
-      (lazy loading — nothing should load before first use).
+      "Unload after 30 minutes idle", AI Model = Fast 0.5B at 8 GB RAM or less, Balanced 1.5B above 8 GB.
+      If detection fails, default is Fast. A manual selection takes priority.
+- [ ] A2. With no model cached, opening the popup must not download model weights.
+      The lightweight extension service worker may still run.
 - [ ] A3. Go to any article page, select/hover a term → tooltip appears with
       "Loading local model…" then streams an explanation.
-- [ ] A4. First-time download: ~1 GB of weights downloads (watch DevTools
-      Network tab). This happens once per model tier.
+- [ ] A4. First-time download: model weights download (watch DevTools Network).
+      Subsequent loads reuse the downloaded files while those files remain cached.
 - [ ] A5. After the explanation completes, the worker exists in Task Manager and
       the GPU process grew by roughly 1–2 GB (integrated-GPU machines: browser
       process grows instead).
-- [ ] A6. Wait ~60 s without touching anything → the worker process disappears
-      from Task Manager (idle unload works).
+- [ ] A6. Wait 30 minutes after the last explanation finishes without opening the
+      popup → model unloads; the worker can then idle out. No unload during generation.
+- [ ] A7. With a downloaded model, restart Chrome → selected model preloads.
+      Repeat after idle unload by opening the popup. No weight download should occur.
+- [ ] A8. With Service OFF and Memory Opt ON, restarting Chrome or opening the
+      popup must not preload. Status polling alone must not restart an unloaded model.
 
 ## B. Core explanation flows
 
@@ -124,8 +129,9 @@ sections gate the later ones. Mark each item ✅ / ❌ / ⚠️ (worked with qui
 
 ## H. Cross-machine (if available — highest-value test)
 
-- [ ] H1. On a Windows laptop (ideally integrated GPU, ≤ 8 GB RAM): capability
-      gating defaults to Fast ("auto-picked for your device" hint in popup).
+- [ ] H1. On a Windows laptop (ideally integrated GPU, ≤ 8 GB RAM): verify the
+      default is Fast 0.5B at 8 GB or less and manually selecting Balanced works.
+      On a 16 GB machine, verify Balanced is the default and manually selecting Fast works.
 - [ ] H2. Sleep/wake test D3 on that machine (discrete-GPU Windows machines are
       the most likely place for the device-lost issue).
 

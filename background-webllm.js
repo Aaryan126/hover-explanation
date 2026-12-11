@@ -13,8 +13,9 @@ import {
   getCurrentModelId,
   getActiveModelTier
 } from './webllm-service.js';
-import { resetEngine } from './webllm-service.js';
+import { resetEngine, isModelCached } from './webllm-service.js';
 import { createModelRetention } from './model-retention.js';
+import { createCachedModelPreloader } from './model-preload.js';
 
 import { registerSelectionMenu } from './selection-menu.js';
 import { registerPdfNavigation } from './pdf-navigation.js';
@@ -25,7 +26,8 @@ registerPdfNavigation();
 import {
   MODELS,
   MODEL_STORAGE_KEY,
-  detectDefaultModelId
+  detectDefaultModelId,
+  resolveModelId
 } from './model-config.js';
 
 import {
@@ -53,7 +55,7 @@ import {
 } from './memory-opt-service.js';
 
 // Storage key for the Memory Opt popup toggle.
-// true (default)  = lazy load + unload after five minutes idle
+// true (default)  = preload cached models + unload after 30 minutes idle
 // false           = keep-alive pings, model stays resident
 const MEMORY_OPT_KEY = "memoryOptim";
 
@@ -89,7 +91,7 @@ const modelRetention = createModelRetention({
   release: () => {
     engineInitPromise = null;
     resetEngine();
-    chrome.storage.local.set({ webllmReady: false, webllmProgress: 'Unloaded after 5 minutes idle' });
+    chrome.storage.local.set({ webllmReady: false, webllmProgress: 'Unloaded after 30 minutes idle' });
   }
 });
 
@@ -100,7 +102,7 @@ async function withModelRetention(operation) {
 }
 
 // ============================================
-// Initialize Engine (lazy — on first use)
+// Initialize Engine (on request or cached-model preload)
 // ============================================
 function startEngineInitialization() {
   if (!engineInitPromise) {
@@ -130,14 +132,36 @@ function startEngineInitialization() {
   return engineInitPromise;
 }
 
-// No startup initialization when Memory Opt is on (the default): the
-// model loads on the first request and is released after five idle minutes.
-// The bounded keep-alive prevents Chrome's earlier worker idle shutdown. Reload
-// comes from the browser's disk cache (no network re-download).
+const preloadCachedModel = createCachedModelPreloader({
+  getSelection: async () => {
+    const stored = await chrome.storage.local.get(['serviceEnabled', MODEL_STORAGE_KEY]);
+    return {
+      enabled: stored.serviceEnabled !== false,
+      modelId: await resolveModelId(stored[MODEL_STORAGE_KEY])
+    };
+  },
+  hasModelInCache: isModelCached,
+  load: async () => {
+    if (isEngineReady()) {
+      modelRetention.touch();
+      return;
+    }
+    // Re-enter initialization even if a previous background load failed.
+    engineInitPromise = null;
+    await startEngineInitialization();
+    if (!isEngineReady()) throw new Error('Cached model could not be initialized');
+  }
+});
+
+// Deliberate entry points only: status polling and unrelated worker wakeups
+// must not reload a model just released by the idle timer.
+chrome.runtime.onStartup.addListener(() => {
+  preloadCachedModel().catch(error => console.warn('[WebLLM] Preload failed:', error));
+});
 
 // ============================================
 // Memory Opt Setting
-// Applies the popup toggle: ON (default) keeps the lazy/unload
+// Applies the popup toggle: ON (default) keeps bounded retention;
 // behavior; OFF restores the always-warm model via keep-alive pings.
 // ============================================
 async function applyMemoryOptSetting() {
@@ -148,7 +172,7 @@ async function applyMemoryOptSetting() {
     modelRetention.configure(memoryOptOn, isEngineReady() || getInitStatus().isInitializing);
 
     if (memoryOptOn) {
-      console.log("[WordWise Background] Memory Opt ON — unload after 5 minutes idle");
+      console.log("[WordWise Background] Memory Opt ON — unload after 30 minutes idle");
       return;
     }
 
@@ -180,6 +204,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // ============================================
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   console.log("[WordWise Background] Received message:", request);
+
+  if (request.action === "preloadCachedModel") {
+    preloadCachedModel().then(
+      preloaded => sendResponse({ success: true, preloaded }),
+      error => sendResponse({ success: false, error: error.message })
+    );
+    return true;
+  }
 
   if (request.action === "getExplanation") {
     withModelRetention(() => handleExplanationRequest(request.term, request.context, request.depth, sendResponse));
@@ -278,7 +310,8 @@ async function initializeWebLLM(sendResponse) {
 async function getModelInfo(sendResponse) {
   try {
     const stored = await chrome.storage.local.get([MODEL_STORAGE_KEY]);
-    const savedModelId = stored[MODEL_STORAGE_KEY] || null;
+    const savedModelId = MODELS.some(model => model.id === stored[MODEL_STORAGE_KEY])
+      ? stored[MODEL_STORAGE_KEY] : null;
     const loadedModelId = getCurrentModelId();
     const detectedDefaultId = await detectDefaultModelId();
 

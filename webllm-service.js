@@ -43,11 +43,15 @@ let initPromise = null;
 // ============================================
 // Model Selection
 // The model comes from the user's saved choice in the popup,
-// falling back to a 0.5B default on first run.
+// falling back to the hardware-based default on first run.
 // ============================================
 async function resolveTargetModelId() {
   const result = await chrome.storage.local.get([MODEL_STORAGE_KEY]);
   return resolveModelId(result[MODEL_STORAGE_KEY]);
+}
+
+async function isModelCached(modelId) {
+  return webllm.hasModelInCache(modelId);
 }
 
 // ============================================
@@ -372,6 +376,7 @@ async function resetEngine() {
 // Exports
 // ============================================
 export {
+  isModelCached,
   initializeEngine,
   generateExplanation,
   generateExplanationStreaming,

@@ -44,10 +44,10 @@ HOW IT WORKS
 CHOOSE YOUR MODEL
 Explain It ships with three local AI models, selectable from the popup:
 • Fast (0.5B) — lowest memory use, great on laptops
-• Balanced (1.5B) — the default, good quality
+• Balanced (1.5B) — default above 8 GB RAM, good quality
 • Quality (3B) — the most detailed answers
 
-Privacy-friendly by design: on lower-memory machines, Explain It automatically picks the Fast model, and a Memory Opt setting unloads the model after 5 minutes of inactivity. Switching models cleans up the previous one automatically.
+Explain It automatically selects Fast 0.5B on devices with 8 GB RAM or less, and Balanced 1.5B above 8 GB. If memory detection is unavailable, it selects Fast. Manual model choices take priority. Memory Opt unloads the model after 30 minutes of inactivity. Already downloaded models preload when Chrome starts or the extension popup opens, while the extension is enabled. Switching models cleans up the previous one automatically.
 
 KEY FEATURES
 • Works on any website — no account, no API key, no subscription
@@ -98,6 +98,10 @@ Explain It is completely free.
 storage: Used only for local, on-device persistence: user settings, cached
 explanations (auto-expire after 7 days), and dictionary entries the user
 explicitly saves. No data is transmitted to any server.
+
+system.memory: Reads total physical RAM locally to choose a suitable initial
+AI model: Fast 0.5B at 8 GB or less, Balanced 1.5B above 8 GB. The capacity
+is not stored persistently or transmitted. Manual choices take priority.
 
 Host permissions / content script <all_urls>: The extension's single purpose
 is explaining text selected on any web page the user is reading, so the

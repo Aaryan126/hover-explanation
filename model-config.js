@@ -7,8 +7,8 @@
 // Storage key for the user's explicit model choice
 export const MODEL_STORAGE_KEY = "selectedModelId";
 
-// Default when no valid explicit user choice exists.
-export const DEFAULT_MODEL_ID = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+// Preferred default for devices with more than 8 GiB of physical RAM.
+export const DEFAULT_MODEL_ID = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
 
 // Selectable models, ordered smallest -> largest.
 // sizeMb approximates the on-disk download / weight size.
@@ -50,14 +50,35 @@ export function getModelByTier(tier) {
   return MODELS.find((model) => model.tier === tier) || null;
 }
 
-// Keep the async interface used by the background and popup. The default
-// is always 0.5B; users can explicitly choose a larger model.
-export async function detectDefaultModelId() {
-  return DEFAULT_MODEL_ID;
+// Read physical capacity, not currently free memory: transient pressure must
+// not cause model changes, surprise downloads, or inconsistent cache keys.
+// navigator.deviceMemory is rounded/clamped and cannot reliably distinguish
+// an 8 GiB machine from a higher-memory machine on all Chrome versions.
+export async function readPhysicalMemoryGb(memoryApi = globalThis.chrome?.system?.memory) {
+  try {
+    const info = await memoryApi?.getInfo();
+    const capacity = info?.capacity;
+    return Number.isFinite(capacity) && capacity > 0 ? capacity / (1024 ** 3) : null;
+  } catch {
+    return null;
+  }
+}
+
+let detectedMemoryPromise;
+
+export async function detectDefaultModelId(env) {
+  // Cache hardware detection for this worker lifetime. The same policy is used
+  // by initialization, cached-model preloading, cache keys, and the popup.
+  const memoryGb = env === undefined
+    ? await (detectedMemoryPromise ??= readPhysicalMemoryGb())
+    : env.memoryGb;
+  return Number.isFinite(memoryGb) && memoryGb > 8
+    ? DEFAULT_MODEL_ID
+    : getModelByTier('small').id;
 }
 
 // Resolve the model to use: an explicit (and valid) user choice
-// wins, otherwise use the 0.5B default.
+// wins, otherwise use the hardware-based default.
 export async function resolveModelId(storedId, env) {
   if (storedId && getModelById(storedId)) {
     return storedId;

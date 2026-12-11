@@ -1,4 +1,4 @@
-export const MODEL_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+export const MODEL_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
 // Count active operations so a long model load/generation cannot expire.
 // The idle window starts again after the final operation completes.

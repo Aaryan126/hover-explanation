@@ -33,6 +33,8 @@ Explain It ("we," "our," or "the extension") is a Chrome browser extension that 
 - **Where it's stored:** Locally in your browser's Chrome storage only.
 - **No transmission:** These settings never leave your device.
 
+The extension also reads total physical RAM locally to choose the initial AI model. This hardware value is held only in memory and is not transmitted or stored persistently. Manual model choices take priority.
+
 ### 4. AI Model Download
 The only network activity Explain It ever performs is a **one-time download of the AI model files** (roughly 0.5–1.8 GB depending on the quality tier you choose) from a public model CDN (Hugging Face), performed by the WebLLM runtime. Your text selections are never included in this or any other request. When you switch to a different model tier, the previous tier's cached files are removed from your device.
 
