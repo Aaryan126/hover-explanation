@@ -47,7 +47,7 @@ Explain It ships with three local AI models, selectable from the popup:
 • Balanced (1.5B) — the default, good quality
 • Quality (3B) — the most detailed answers
 
-Privacy-friendly by design: on lower-memory machines, Explain It automatically picks the Fast model, and a Memory Opt setting unloads the model after 30 seconds of inactivity. Switching models cleans up the previous one automatically.
+Privacy-friendly by design: on lower-memory machines, Explain It automatically picks the Fast model, and a Memory Opt setting unloads the model after 5 minutes of inactivity. Switching models cleans up the previous one automatically.
 
 KEY FEATURES
 • Works on any website — no account, no API key, no subscription

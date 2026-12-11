@@ -1,7 +1,8 @@
 // ============================================
 // WordWise Memory Opt Service
 // Keep-alive pings that prevent Chrome from killing
-// the service worker (used when Memory Opt is OFF)
+// the service worker during the five-minute retention window,
+// or continuously when Memory Opt is OFF.
 // ============================================
 
 // A bare setInterval does NOT reset Chrome's ~30s service-worker idle

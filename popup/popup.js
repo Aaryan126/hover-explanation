@@ -343,7 +343,7 @@ function applyContextState(enabled) {
 
 // ============================================
 // Memory Opt Management
-// ON (default): model unloads ~30s after last use —
+// ON (default): model unloads after five idle minutes —
 //   minimal memory, reload from disk cache on next use.
 // OFF: model stays resident for instant hovers (~1-2 GB).
 // ============================================
@@ -377,7 +377,7 @@ async function toggleMemoryOpt() {
 function applyMemoryOptState(on) {
   memoryOptToggle.classList.toggle('active', on);
   memoryOptHintEl.textContent = on
-    ? "Unload after 30 seconds of inactivity. Reloads from disk on next use."
+    ? "Unload after 5 minutes of inactivity. Reloads from disk on next use."
     : "Model stays loaded (~1-2 GB) for instant hovers.";
   if (memoryOptSubEl) memoryOptSubEl.textContent = "";
 }

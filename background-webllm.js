@@ -13,6 +13,8 @@ import {
   getCurrentModelId,
   getActiveModelTier
 } from './webllm-service.js';
+import { resetEngine } from './webllm-service.js';
+import { createModelRetention } from './model-retention.js';
 
 import { registerSelectionMenu } from './selection-menu.js';
 import { registerPdfNavigation } from './pdf-navigation.js';
@@ -51,7 +53,7 @@ import {
 } from './memory-opt-service.js';
 
 // Storage key for the Memory Opt popup toggle.
-// true (default)  = lazy load + unload after ~30s idle
+// true (default)  = lazy load + unload after five minutes idle
 // false           = keep-alive pings, model stays resident
 const MEMORY_OPT_KEY = "memoryOptim";
 
@@ -74,12 +76,35 @@ console.log("[WordWise Background] Service worker initialized with WebLLM");
 
 // Initialize WebLLM engine on startup
 let engineInitPromise = null;
+let memoryOptEnabled = true;
+const modelRetention = createModelRetention({
+  keepAlive: () => startKeepAlive(() => {
+    const status = getInitStatus();
+    if (!memoryOptEnabled && !status.isReady && !status.isInitializing) {
+      engineInitPromise = null;
+      startEngineInitialization();
+    }
+  }),
+  stopKeepAlive,
+  release: () => {
+    engineInitPromise = null;
+    resetEngine();
+    chrome.storage.local.set({ webllmReady: false, webllmProgress: 'Unloaded after 5 minutes idle' });
+  }
+});
+
+async function withModelRetention(operation) {
+  const complete = modelRetention.begin();
+  try { return await operation(); }
+  finally { complete(); }
+}
 
 // ============================================
 // Initialize Engine (lazy — on first use)
 // ============================================
 function startEngineInitialization() {
   if (!engineInitPromise) {
+    const finishRetention = modelRetention.begin();
     console.log("[WordWise Background] Starting WebLLM engine initialization...");
     engineInitPromise = initializeEngine((progress) => {
       console.log(`[WordWise Background] Model loading: ${progress.text}`);
@@ -100,14 +125,14 @@ function startEngineInitialization() {
         webllmReady: false,
         webllmProgress: `Error: ${error.message}`
       });
-    });
+    }).finally(finishRetention);
   }
   return engineInitPromise;
 }
 
 // No startup initialization when Memory Opt is on (the default): the
-// model loads on the first hover request, and Chrome kills this worker
-// ~30s after the last request, releasing the model's GPU/RAM. Reload
+// model loads on the first request and is released after five idle minutes.
+// The bounded keep-alive prevents Chrome's earlier worker idle shutdown. Reload
 // comes from the browser's disk cache (no network re-download).
 
 // ============================================
@@ -119,24 +144,15 @@ async function applyMemoryOptSetting() {
   try {
     const stored = await chrome.storage.local.get([MEMORY_OPT_KEY]);
     const memoryOptOn = stored[MEMORY_OPT_KEY] !== false; // default: ON
+    memoryOptEnabled = memoryOptOn;
+    modelRetention.configure(memoryOptOn, isEngineReady() || getInitStatus().isInitializing);
 
     if (memoryOptOn) {
-      stopKeepAlive();
-      console.log("[WordWise Background] Memory Opt ON — idle unload enabled");
+      console.log("[WordWise Background] Memory Opt ON — unload after 5 minutes idle");
       return;
     }
 
     console.log("[WordWise Background] Memory Opt OFF — keeping model resident");
-    startKeepAlive(() => {
-      // Recovery: if a warm model was lost (e.g. GPU context crash),
-      // reload it so the opt-out behavior stays honest
-      const status = getInitStatus();
-      if (!status.isReady && !status.isInitializing) {
-        console.log("[WordWise Background] Warm engine lost, reloading...");
-        engineInitPromise = null;
-        startEngineInitialization();
-      }
-    });
 
     // Load now so the model is warm even before the first hover
     if (!isEngineReady() && !getInitStatus().isInitializing) {
@@ -166,11 +182,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   console.log("[WordWise Background] Received message:", request);
 
   if (request.action === "getExplanation") {
-    handleExplanationRequest(request.term, request.context, request.depth, sendResponse);
+    withModelRetention(() => handleExplanationRequest(request.term, request.context, request.depth, sendResponse));
     return true; // Keep message channel open for async response
   }
 
   if (request.action === "getExplanationStreaming") {
+    modelRetention.touch();
     queueStreamingRequest(request.term, sender.tab?.id ?? null, request.requestId, request.context, request.depth, request.followup);
     return false; // Streaming handled via separate messages
   }
@@ -206,7 +223,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 
   if (request.action === "initializeWebLLM") {
-    initializeWebLLM(sendResponse);
+    withModelRetention(() => initializeWebLLM(sendResponse));
     return true;
   }
 
@@ -216,7 +233,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 
   if (request.action === "setModel") {
-    handleSetModel(request.modelId, sendResponse);
+    withModelRetention(() => handleSetModel(request.modelId, sendResponse));
     return true;
   }
 });
@@ -373,7 +390,7 @@ async function processNextRequest() {
   console.log(`[WordWise Background] Starting to process request for: "${request.term}" (ID: ${request.requestId})`);
 
   try {
-    await handleExplanationRequestStreaming(request.term, request.tabId, request.requestId, request.context, request.depth, request.followup);
+    await withModelRetention(() => handleExplanationRequestStreaming(request.term, request.tabId, request.requestId, request.context, request.depth, request.followup));
   } catch (error) {
     console.error(`[WordWise Background] Error processing request:`, error);
     // Send error to content script

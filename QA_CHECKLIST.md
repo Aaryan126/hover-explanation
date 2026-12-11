@@ -24,7 +24,7 @@ sections gate the later ones. Mark each item ✅ / ❌ / ⚠️ (worked with qui
 ## A. Fresh install & first run (Memory Opt ON, default)
 
 - [ ] A1. Load `dist/`, open the popup: Service toggle ON, Memory Opt ON with hint
-      "Unloads model ~30s after last use", AI Model = "Balanced — Qwen2.5 1.5B".
+      "Unloads model after 5 minutes idle", AI Model = "Balanced — Qwen2.5 1.5B".
 - [ ] A2. Chrome Task Manager (Shift+Esc): no Explain It worker process running
       (lazy loading — nothing should load before first use).
 - [ ] A3. Go to any article page, select/hover a term → tooltip appears with
